@@ -109,10 +109,7 @@ void main() {
     expect(find.textContaining('Gas was not assessed'), findsOneWidget);
     expect(find.text('Fall: No fall detected (0.0%)'), findsOneWidget);
     expect(find.text('Environment: Normal'), findsOneWidget);
-    expect(
-      find.text('AI gas type (experimental): Not assessed — MQ-135 not fitted'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('AI gas type'), findsNothing);
     expect(find.text('SAFE'), findsNothing);
     expect(find.text('UNKNOWN'), findsNothing);
   });
@@ -123,10 +120,7 @@ void main() {
       _reading(const ['batteryUnavailable', 'gpsUnavailable', 'mq7ReadFailed']),
       _assessment(),
     );
-    expect(
-      find.text('AI gas type (experimental): Not assessed — MQ-7 not reading'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('AI gas type'), findsNothing);
   });
 
   testWidgets('a missing DHT22 is not a partial check', (tester) async {
@@ -177,7 +171,7 @@ void main() {
     expect(find.text('PARTIAL CHECK'), findsNothing);
   });
 
-  testWidgets('a genuinely produced gas class is shown', (tester) async {
+  testWidgets('a produced gas class stays hidden', (tester) async {
     await _pump(
       tester,
       _reading(const ['batteryUnavailable', 'gpsUnavailable']),
@@ -208,7 +202,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Threshold status: Critical rise'), findsOneWidget);
-    expect(find.text('AI gas type (experimental): No gas'), findsOneWidget);
+    expect(find.textContaining('AI gas type'), findsNothing);
+    expect(find.textContaining('No gas'), findsNothing);
     expect(find.text('CRITICAL'), findsOneWidget);
   });
 }

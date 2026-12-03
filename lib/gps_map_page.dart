@@ -23,6 +23,11 @@ typedef SafetyMapBuilder =
       ValueChanged<HelmetMapItem> onSelected,
     );
 
+typedef MapUrlLauncher = Future<bool> Function(Uri uri, LaunchMode mode);
+
+Future<bool> _launchMapUrl(Uri uri, LaunchMode mode) =>
+    launchUrl(uri, mode: mode);
+
 class GpsMapPage extends StatefulWidget {
   const GpsMapPage({
     super.key,
@@ -30,12 +35,14 @@ class GpsMapPage extends StatefulWidget {
     required this.onSignOut,
     required this.focusController,
     this.mapBuilder,
+    this.mapUrlLauncher = _launchMapUrl,
   });
 
   final DashboardViewModel viewModel;
   final VoidCallback onSignOut;
   final MapFocusController focusController;
   final SafetyMapBuilder? mapBuilder;
+  final MapUrlLauncher mapUrlLauncher;
 
   @override
   State<GpsMapPage> createState() => _GpsMapPageState();
@@ -62,10 +69,7 @@ class _GpsMapPageState extends State<GpsMapPage> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([
-      _mapViewModel,
-      widget.focusController,
-    ]),
+    animation: Listenable.merge([_mapViewModel, widget.focusController]),
     builder: (context, _) => SafeArea(
       bottom: false,
       child: Column(
@@ -357,8 +361,7 @@ class _GpsMapPageState extends State<GpsMapPage> {
             if (item.phoneLocation != null)
               KeyValueRow(
                 label: 'Accuracy',
-                value:
-                    '${item.phoneLocation!.accuracyM.toStringAsFixed(0)} m',
+                value: '${item.phoneLocation!.accuracyM.toStringAsFixed(0)} m',
               ),
             const SizedBox(height: AppSpacing.md),
             if (item.location != null) ...[
@@ -444,14 +447,30 @@ class _GpsMapPageState extends State<GpsMapPage> {
       alert.status != AlertStatus.acknowledged &&
       alert.status != AlertStatus.resolved;
 
-  Future<void> _openInGoogleMaps(GPSLocation location) => launchUrl(
-    Uri.https('www.google.com', '/maps/search/', {
+  Future<void> _openInGoogleMaps(GPSLocation location) async {
+    final uri = Uri.https('www.google.com', '/maps/search/', {
       'api': '1',
-      'query':
-          '${location.latitudeDegrees},${location.longitudeDegrees}',
-    }),
-    mode: LaunchMode.externalApplication,
-  );
+      'query': '${location.latitudeDegrees},${location.longitudeDegrees}',
+    });
+    try {
+      if (await widget.mapUrlLauncher(uri, LaunchMode.externalApplication)) {
+        return;
+      }
+    } on Object {
+      // Fall through to the platform browser before reporting failure.
+    }
+    try {
+      if (await widget.mapUrlLauncher(uri, LaunchMode.platformDefault)) return;
+    } on Object {
+      // The user-facing message below covers both launcher failures.
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Unable to open this location in Google Maps.'),
+      ),
+    );
+  }
 
   Future<void> _confirmAcknowledgement(
     BuildContext sheetContext,
@@ -955,9 +974,8 @@ String _gpsDescription(HelmetMapItem item) {
     return 'Simulated GPS • demo location, not from helmet hardware';
   }
   if (item.phoneLocation != null) {
-    final stale = DateTime.now().toUtc().difference(
-          item.phoneLocation!.updatedAt,
-        ) >
+    final stale =
+        DateTime.now().toUtc().difference(item.phoneLocation!.updatedAt) >
         const Duration(minutes: 2);
     return '${stale ? 'Location may be stale' : 'Phone GPS'} • '
         '${formatRelativeTime(item.phoneLocation!.updatedAt)}';

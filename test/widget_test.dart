@@ -108,6 +108,40 @@ void main() {
     expect(find.textContaining('Demo decision-support'), findsOneWidget);
   });
 
+  testWidgets('assistant explains when a question is too short', (
+    tester,
+  ) async {
+    final dependencies = AppDependencies.allMocks(
+      initialUid: 'worker-ali',
+      referenceTimeUtc: DateTime.now().toUtc(),
+    );
+
+    await tester.pumpWidget(
+      MyApp(dependencies: dependencies, splashDuration: Duration.zero),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Assistant'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.ensureVisible(find.text('Ask assistant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Ask assistant'));
+    await tester.pump();
+
+    expect(
+      find.text('Please enter a question of at least 3 characters.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField), 'Help');
+    await tester.pump();
+    expect(
+      find.text('Please enter a question of at least 3 characters.'),
+      findsNothing,
+    );
+  });
+
   testWidgets('disconnected backend marks cached worker values stale', (
     tester,
   ) async {

@@ -223,7 +223,7 @@ class SafetyAssessmentCard extends StatelessWidget {
   List<_Check> _checks(SafetyAssessment value) => [
     _fallCheck(value),
     _environmentCheck(value),
-    ..._gasChecks(value, reading),
+    ..._gasChecks(value),
   ];
 
   static _Check _fallCheck(SafetyAssessment value) {
@@ -280,10 +280,7 @@ class SafetyAssessmentCard extends StatelessWidget {
     return const _Check('Environment', 'Normal', SafetyStatus.normal);
   }
 
-  static List<_Check> _gasChecks(
-    SafetyAssessment value,
-    SensorReading? reading,
-  ) {
+  static List<_Check> _gasChecks(SafetyAssessment value) {
     final ratios = value.mq7Ratio != null && value.mq135Ratio != null
         ? 'MQ-7 ×${value.mq7Ratio!.toStringAsFixed(2)}, '
               'MQ-135 ×${value.mq135Ratio!.toStringAsFixed(2)}'
@@ -310,48 +307,8 @@ class SafetyAssessmentCard extends StatelessWidget {
         SafetyStatus.unknown,
       ),
     };
-    final gas = value.gas;
-    if (gas.status == InferenceStatus.completed &&
-        gas.gasClass != GasClass.unknown) {
-      final label = gas.outOfDistribution
-          ? '${_gasClassLabel(gas.gasClass)} · outside training range'
-          : _gasClassLabel(gas.gasClass);
-      return [
-        _Check('Rise vs normal', ratios, threshold.status),
-        threshold,
-        _Check('AI gas type (experimental)', label, switch (gas.gasClass) {
-          GasClass.smoke => SafetyStatus.critical,
-          GasClass.mixture => SafetyStatus.warning,
-          _ => SafetyStatus.normal,
-        }),
-      ];
-    }
-    final faults = reading?.sensorFaults ?? const <SensorFault>[];
-    final reason = faults.contains(SensorFault.mq135ReadFailed)
-        ? 'MQ-135 not fitted'
-        : faults.contains(SensorFault.mq7ReadFailed)
-        ? 'MQ-7 not reading'
-        : gas.status == InferenceStatus.completed
-        ? 'no classification produced'
-        : 'gas sensors not ready';
-    return [
-      _Check('Rise vs normal', ratios, threshold.status),
-      threshold,
-      _Check(
-        'AI gas type (experimental)',
-        'Not assessed — $reason',
-        SafetyStatus.unknown,
-      ),
-    ];
+    return [_Check('Rise vs normal', ratios, threshold.status), threshold];
   }
-
-  static String _gasClassLabel(GasClass gasClass) => switch (gasClass) {
-    GasClass.mixture => 'Mixture',
-    GasClass.noGas => 'No gas',
-    GasClass.perfume => 'Perfume',
-    GasClass.smoke => 'Smoke',
-    GasClass.unknown => 'Unknown',
-  };
 }
 
 final class _Check {

@@ -133,7 +133,9 @@ void main() {
     );
     expect(find.text('No current reading'), findsOneWidget);
 
-    source.add(rtdbCurrent(helmetId: 'helmet001', eventId: 'e7', received: now));
+    source.add(
+      rtdbCurrent(helmetId: 'helmet001', eventId: 'e7', received: now),
+    );
     await tester.pump();
     expect(find.text('29.4 °C'), findsOneWidget);
     expect(find.text('1.094 g'), findsOneWidget);
@@ -165,7 +167,9 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(1200, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final data = MockDataSet.currentDemo(referenceTimeUtc: DateTime.now().toUtc());
+    final data = MockDataSet.currentDemo(
+      referenceTimeUtc: DateTime.now().toUtc(),
+    );
     final readings = StreamingReadingRepository('H-03');
     addTearDown(readings.current.close);
     final viewModel = DashboardViewModel(
@@ -248,8 +252,8 @@ void main() {
     );
 
     // Temperature, humidity, heat index, MQ-7, estimated CO, MQ-135, window,
-    // window end, AI fall check and AI gas class are all unavailable.
-    expect(find.text('Unavailable'), findsNWidgets(10));
+    // window end and the AI fall check are all unavailable.
+    expect(find.text('Unavailable'), findsNWidgets(9));
     expect(find.textContaining('0 °C'), findsNothing);
     expect(find.text('Advanced fall-model features'), findsNothing);
     for (final label in [
@@ -389,6 +393,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('No gas (91% confidence)'), findsOneWidget);
+    expect(find.textContaining('AI gas type'), findsNothing);
+    expect(find.textContaining('No gas'), findsNothing);
   });
 }

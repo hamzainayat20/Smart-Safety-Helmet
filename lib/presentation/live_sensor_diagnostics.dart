@@ -183,14 +183,6 @@ class LiveSensorDiagnostics extends StatelessWidget {
   }
 
   Widget _gas() {
-    final gas = assessment?.gas;
-    // Only a class the backend genuinely produced is shown.
-    final producedGas =
-        gas != null &&
-            gas.status == InferenceStatus.completed &&
-            gas.gasClass != GasClass.unknown
-        ? gas
-        : null;
     return _GroupCard(
       title: 'Gas',
       icon: Icons.air_rounded,
@@ -241,12 +233,6 @@ class LiveSensorDiagnostics extends StatelessWidget {
             AssessmentRisk.safe => 'Normal',
             _ => 'Learning normal baseline',
           },
-        ),
-        KeyValueRow(
-          label: 'AI gas type (experimental)',
-          value: producedGas == null
-              ? unavailableLabel
-              : _gasSummary(producedGas),
         ),
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -340,21 +326,6 @@ class LiveSensorDiagnostics extends StatelessWidget {
       : key.startsWith('gyro_')
       ? '°/s'
       : 'g/s';
-
-  static String _gasSummary(GasPrediction gas) {
-    final confidence = gas.confidence;
-    return '${_gasClassLabel(gas.gasClass)}'
-        '${confidence == null ? '' : ' (${_percent(confidence)} confidence)'}'
-        '${gas.outOfDistribution ? ' · outside training range' : ''}';
-  }
-
-  static String _gasClassLabel(GasClass value) => switch (value) {
-    GasClass.mixture => 'Mixture',
-    GasClass.noGas => 'No gas',
-    GasClass.perfume => 'Perfume',
-    GasClass.smoke => 'Smoke',
-    GasClass.unknown => unavailableLabel,
-  };
 
   static String _connectivityLabel(ConnectivityStatus status) =>
       switch (status) {

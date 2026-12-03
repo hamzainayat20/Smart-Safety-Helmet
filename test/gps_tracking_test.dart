@@ -8,6 +8,7 @@ import 'package:smart_safety/domain/models.dart';
 import 'package:smart_safety/domain/repositories.dart';
 import 'package:smart_safety/gps_map_page.dart';
 import 'package:smart_safety/presentation/formatters.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() {
   final now = DateTime.utc(2026, 8, 3, 12);
@@ -31,7 +32,10 @@ void main() {
       updatedAt: now.subtract(const Duration(minutes: 2, seconds: 1)),
       source: 'phoneGps',
     );
-    expect(formatWorkerLocationStatus(stale, now: now), 'Location may be stale');
+    expect(
+      formatWorkerLocationStatus(stale, now: now),
+      'Location may be stale',
+    );
     expect(formatWorkerLocationStatus(null, now: now), 'Location off');
   });
 
@@ -206,6 +210,58 @@ void main() {
       find.text(
         'Worker locations are unavailable for this account or assignment.',
       ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    focus.dispose();
+    dashboard.dispose();
+    fixture.dispose();
+  });
+
+  testWidgets('Google Maps launch failure retries and shows feedback', (
+    tester,
+  ) async {
+    final fixture = _Fixture(now);
+    final dashboard = fixture.dashboard('supervisor-demo');
+    final focus = MapFocusController();
+    final launchModes = <LaunchMode>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GpsMapPage(
+            viewModel: dashboard,
+            onSignOut: () {},
+            focusController: focus,
+            mapBuilder: (_, items, _, _, onSelected) => Center(
+              child: FilledButton(
+                onPressed: () => onSelected(items.first),
+                child: const Text('Select worker'),
+              ),
+            ),
+            mapUrlLauncher: (uri, mode) async {
+              launchModes.add(mode);
+              return false;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+
+    await tester.tap(find.text('Select worker'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open in Google Maps'));
+    await tester.pumpAndSettle();
+
+    expect(launchModes, [
+      LaunchMode.externalApplication,
+      LaunchMode.platformDefault,
+    ]);
+    expect(
+      find.text('Unable to open this location in Google Maps.'),
       findsOneWidget,
     );
 

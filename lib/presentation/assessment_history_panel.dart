@@ -115,12 +115,11 @@ class _AssessmentHistoryRow extends StatelessWidget {
       AssessmentRisk.critical => 'CRITICAL',
       AssessmentRisk.unknown => 'UNKNOWN',
     };
-    final gas = switch (assessment.gas.gasClass) {
-      GasClass.mixture => 'Mixture',
-      GasClass.noGas => 'No gas',
-      GasClass.perfume => 'Perfume',
-      GasClass.smoke => 'Smoke',
-      GasClass.unknown => 'Unavailable',
+    final gas = switch (assessment.gasThresholdRisk) {
+      AssessmentRisk.safe => 'Normal',
+      AssessmentRisk.warning => 'Warning rise',
+      AssessmentRisk.critical => 'Critical rise',
+      AssessmentRisk.unknown => 'Baseline learning',
     };
     final fall = assessment.fall.probability == null
         ? 'Unavailable'
@@ -149,7 +148,7 @@ class _AssessmentHistoryRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Fall: $fall • Gas: $gas',
+                'Fall: $fall • Gas threshold: $gas',
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,

@@ -31,6 +31,7 @@ class _SafetyAssistantPageState extends State<SafetyAssistantPage> {
   String? _selectedHelmetId;
   AssistantReply? _reply;
   String? _error;
+  String? _questionValidationError;
   bool _sending = false;
 
   @override
@@ -42,10 +43,18 @@ class _SafetyAssistantPageState extends State<SafetyAssistantPage> {
   Future<void> _ask() async {
     final helmetId = _selectedHelmetId;
     final question = _questionController.text.trim();
-    if (helmetId == null || question.length < 3 || _sending) return;
+    if (helmetId == null || _sending) return;
+    if (question.length < 3) {
+      setState(() {
+        _questionValidationError =
+            'Please enter a question of at least 3 characters.';
+      });
+      return;
+    }
     setState(() {
       _sending = true;
       _error = null;
+      _questionValidationError = null;
     });
     try {
       final reply = await widget.viewModel.dependencies.assistant.ask(
@@ -156,14 +165,21 @@ class _SafetyAssistantPageState extends State<SafetyAssistantPage> {
                               TextField(
                                 controller: _questionController,
                                 enabled: !_sending,
+                                onChanged: (_) {
+                                  if (_questionValidationError == null) return;
+                                  setState(
+                                    () => _questionValidationError = null,
+                                  );
+                                },
                                 minLines: 2,
                                 maxLines: 4,
                                 maxLength: 500,
                                 textInputAction: TextInputAction.newline,
-                                decoration: const InputDecoration(
+                                decoration: InputDecoration(
                                   labelText: 'Question',
                                   hintText:
                                       'What does the current assessment mean?',
+                                  errorText: _questionValidationError,
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.sm),
