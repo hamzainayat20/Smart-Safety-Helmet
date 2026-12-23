@@ -505,6 +505,9 @@ std::uint32_t processedPackets = 0;
 std::uint32_t duplicatePackets = 0;
 std::uint32_t recoveredByRetry = 0;
 std::uint32_t delayedPackets = 0;
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+std::uint32_t rejectedPackets = 0;
+#endif
 constexpr unsigned long kSilenceReportMs = 10000;
 unsigned long lastHeardMs = 0;
 // Newest helmet time seen in this session, for the age of delayed packets.
@@ -539,13 +542,25 @@ int receivedPacketSize() {
 }
 
 // Acknowledges one validated telemetry packet. Returns true if it was sent.
+// The gateway signs it; the plain receiver diagnostic has no key.
 bool sendAck(const smart_safety::LoRaTelemetryPacket& packet) {
-  const auto bytes = smart_safety::encodeLoRaAckPacket(
-      {packet.helmetNumber, packet.sessionId, packet.sequence});
-  delay(kAckTurnaroundMs);
-  if (LoRa.beginPacket() != 1) return false;
-  const std::size_t written = LoRa.write(bytes.data(), bytes.size());
-  return LoRa.endPacket() == 1 && written == bytes.size();
+  const smart_safety::LoRaAckPacket ack{packet.helmetNumber, packet.sessionId,
+                                        packet.sequence};
+  const auto transmit = [](const std::uint8_t* bytes, std::size_t size) {
+    delay(kAckTurnaroundMs);
+    if (LoRa.beginPacket() != 1) return false;
+    const std::size_t written = LoRa.write(bytes, size);
+    return LoRa.endPacket() == 1 && written == size;
+  };
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+  if (gateway.authenticator().has_value()) {
+    const auto signedAck = gateway.authenticator()->signAck(ack);
+    return signedAck.has_value() &&
+           transmit(signedAck->data(), signedAck->size());
+  }
+#endif
+  const auto bytes = smart_safety::encodeLoRaAckPacket(ack);
+  return transmit(bytes.data(), bytes.size());
 }
 
 #endif  // SMART_SAFETY_LORA_RECEIVER_BUILD
@@ -557,7 +572,7 @@ void printFeature(const char* name, std::uint16_t scaled, double divisor,
 }
 
 void printDecodedPacket(const smart_safety::LoRaTelemetryPacket& packet,
-                        int rssi, float snr) {
+                        int rssi, float snr, bool authenticated = false) {
   using namespace smart_safety;
 
   Serial.printf(
@@ -631,8 +646,9 @@ void printDecodedPacket(const smart_safety::LoRaTelemetryPacket& packet,
   if ((packet.flags & kLoRaGasWarmingUp) != 0) {
     Serial.println("  gas=warming-up (raw values not settled yet)");
   }
-  Serial.println(
-      "  CRC=valid authentication=NOT VERIFIED (diagnostic stage)");
+  Serial.printf("  CRC=valid authentication=%s\n",
+                authenticated ? "VERIFIED (HMAC)"
+                              : "NOT VERIFIED (diagnostic stage)");
 }
 
 void printWiring() {
@@ -742,6 +758,19 @@ void loop() {
   const int rssi = LoRa.packetRssi();
   const float snr = LoRa.packetSnr();
 #if SMART_SAFETY_LORA_GATEWAY_BUILD
+  // Before anything else is believed: not acknowledged, stored or forwarded,
+  // and it does not touch the duplicate memory.
+  if (gateway.authenticator().has_value() &&
+      !gateway.authenticator()->verify(bytes)) {
+    ++rejectedPackets;
+    LoRa.receive();
+    Serial.printf("[SECURITY REJECTED] helmet=%u sequence=%lu reason=signature "
+                  "rejected=%lu (unsigned, changed or wrong key)\n",
+                  static_cast<unsigned>(decoded->helmetNumber),
+                  static_cast<unsigned long>(decoded->sequence),
+                  static_cast<unsigned long>(rejectedPackets));
+    return;
+  }
   // An ACK tells the helmet to forget the packet, so it is given only when
   // Board B can keep it. Otherwise the helmet stores it and tries again.
   if (!gateway.canAccept(*decoded)) {
@@ -806,7 +835,11 @@ void loop() {
     newestSeconds = decoded->deviceTimestampSeconds;
     newestIsUtc = isUtc;
   }
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+  printDecodedPacket(*decoded, rssi, snr, gateway.authenticator().has_value());
+#else
   printDecodedPacket(*decoded, rssi, snr);
+#endif
   if (!delayed && (decoded->flags & smart_safety::kLoRaRetransmission) != 0) {
     // New here although it is a retry: the earlier attempt never arrived.
     ++recoveredByRetry;

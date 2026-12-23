@@ -55,6 +55,14 @@ bool hmacSha256(const std::vector<unsigned char>& secret,
                          value.size(), output.data()) == 0;
 }
 
+bool rawHmacSha256(const std::uint8_t* key, std::size_t keySize,
+                   const std::uint8_t* message, std::size_t messageSize,
+                   std::uint8_t output[32]) {
+  const auto* info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  return info != nullptr && mbedtls_md_hmac(info, key, keySize, message,
+                                            messageSize, output) == 0;
+}
+
 bool decodeBase64(const std::string& encoded,
                   std::vector<unsigned char>& decoded) {
   std::size_t required = 0;
@@ -310,6 +318,14 @@ std::uint64_t SecureIngestionClient::utcNowMs() const {
 }
 const std::string& SecureIngestionClient::helmetId() const {
   return impl_->helmetId;
+}
+std::optional<LoRaAuthenticator> SecureIngestionClient::loRaAuthenticator()
+    const {
+  if (!impl_->ready) return std::nullopt;
+  const auto key = deriveLoRaKey(rawHmacSha256, impl_->secret.data(),
+                                 impl_->secret.size());
+  if (!key.has_value()) return std::nullopt;
+  return LoRaAuthenticator(rawHmacSha256, *key);
 }
 
 }  // namespace smart_safety

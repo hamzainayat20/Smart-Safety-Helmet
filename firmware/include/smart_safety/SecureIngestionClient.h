@@ -2,7 +2,10 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+
+#include "smart_safety/LoRaAuthentication.h"
 
 namespace smart_safety {
 
@@ -29,6 +32,9 @@ class SecureIngestionClient {
   bool networkUp() const;
   std::uint64_t utcNowMs() const;
   const std::string& helmetId() const;
+  // Packet authentication derived from the stored helmet secret, which itself
+  // never leaves this class. Absent when the device is not provisioned.
+  std::optional<LoRaAuthenticator> loRaAuthenticator() const;
 
  private:
   struct Impl;

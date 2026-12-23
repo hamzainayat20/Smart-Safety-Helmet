@@ -130,3 +130,20 @@ else()
   )
 endif()
 add_test(NAME lora_gateway_tests COMMAND lora_gateway_tests)
+
+add_executable(
+  lora_authentication_tests
+  test_lora_authentication.cpp
+  ../../src/LoRaAckPacket.cpp
+  ../../src/LoRaAuthentication.cpp
+  ../../src/LoRaTelemetryPacket.cpp
+)
+target_include_directories(lora_authentication_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_authentication_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_authentication_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_authentication_tests COMMAND lora_authentication_tests)

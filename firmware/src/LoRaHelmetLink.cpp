@@ -30,7 +30,9 @@ unsigned long ul(std::uint32_t value) { return value; }
 
 }  // namespace
 
-bool LoRaHelmetLink::begin(std::uint16_t helmetNumber) {
+bool LoRaHelmetLink::begin(std::uint16_t helmetNumber,
+                           const LoRaAuthenticator& authenticator) {
+  authenticator_.emplace(authenticator);
   helmetNumber_ = helmetNumber;
   sessionId_ = esp_random();
   return beginLoRaRadio();
@@ -81,7 +83,11 @@ void LoRaHelmetLink::enqueue(const LoRaTelemetryPacket& packet,
 }
 
 void LoRaHelmetLink::transmit(const char* label) {
-  const auto bytes = encodeLoRaTelemetryPacket(pending_);
+  auto bytes = encodeLoRaTelemetryPacket(pending_);
+  if (!authenticator_->sign(bytes)) {
+    // Sent anyway: Board B will refuse it, so it stays stored and is retried.
+    Serial.println("[SECURITY] this packet could not be signed");
+  }
   LoRa.beginPacket();
   const std::size_t written = LoRa.write(bytes.data(), bytes.size());
   const int result = LoRa.endPacket();
@@ -102,7 +108,7 @@ void LoRaHelmetLink::transmit(const char* label) {
 void LoRaHelmetLink::readAck() {
   const int packetSize = LoRa.parsePacket();
   if (packetSize <= 0) return;
-  LoRaAckBytes bytes{};
+  LoRaAuthenticator::SignedAck bytes{};
   std::size_t received = 0;
   while (LoRa.available()) {
     const int value = LoRa.read();
@@ -110,11 +116,16 @@ void LoRaHelmetLink::readAck() {
       bytes[received++] = static_cast<std::uint8_t>(value);
     }
   }
-  if (packetSize != static_cast<int>(kLoRaAckPacketBytes)) return;
-  const auto ack = decodeLoRaAckPacket(bytes.data(), received);
+  if (packetSize != static_cast<int>(bytes.size()) ||
+      received != bytes.size()) {
+    Serial.printf("[LORA ACK IGNORED] bytes=%d is not a signed ACK\n",
+                  packetSize);
+    return;
+  }
+  const auto ack = authenticator_->verifyAck(bytes);
   const auto waitedMs = delivery_.elapsedMs(millis());
   if (!ack.has_value() || !delivery_.accept(*ack)) {
-    Serial.println("[LORA ACK IGNORED] invalid or not for this packet");
+    Serial.println("[LORA ACK IGNORED] signature invalid or not for this packet");
     return;
   }
   ++acked_;

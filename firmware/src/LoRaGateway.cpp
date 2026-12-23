@@ -22,6 +22,11 @@ void LoRaGateway::begin() {
         "is forwarded.");
     return;
   }
+  authenticator_ = client_.loRaAuthenticator();
+  if (!authenticator_.has_value()) {
+    Serial.println("[CLOUD OFF] No packet verification key.");
+    return;
+  }
   helmetNumber_ = helmetNumberFromId(client_.helmetId()).value_or(0);
   if (helmetNumber_ == 0) {
     Serial.println("[CLOUD OFF] The stored helmet ID does not end in a number.");

@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "smart_safety/LoRaAckPacket.h"
+#include "smart_safety/LoRaAuthentication.h"
 #include "smart_safety/LoRaOfflineQueue.h"
 #include "smart_safety/LoRaTelemetryPacket.h"
 
@@ -13,7 +15,8 @@ namespace smart_safety {
 // 50 Hz motion task has a higher priority and preempts it.
 class LoRaHelmetLink {
  public:
-  bool begin(std::uint16_t helmetNumber);
+  // Every packet is signed, and only signed ACKs from Board B are believed.
+  bool begin(std::uint16_t helmetNumber, const LoRaAuthenticator& authenticator);
 
   // Sends now with a new sequence number, retries, and stores it if undelivered.
   void sendLive(LoRaTelemetryPacket packet);
@@ -34,6 +37,7 @@ class LoRaHelmetLink {
   void readAck();
   void keepUndelivered();
 
+  std::optional<LoRaAuthenticator> authenticator_;
   LoRaDeliveryTracker delivery_;
   LoRaOfflineQueue queue_;
   LoRaTelemetryPacket pending_;

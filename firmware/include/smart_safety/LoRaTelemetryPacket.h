@@ -76,9 +76,8 @@ struct LoRaTelemetryPacket {
   std::uint8_t windowSamples{100};
   std::uint8_t windowStrideSamples{25};
   LoRaPacketReason reason{LoRaPacketReason::kScheduledTelemetry};
-  // Reserved for the first 8 bytes of HMAC-SHA256. Encoding does not calculate
-  // or verify it; authentication is deliberately handled by the secure link
-  // layer in a later integration step.
+  // First 8 bytes of HMAC-SHA256 over bytes 0-71. Encoding does not calculate
+  // or verify it: see LoRaAuthentication.h.
   std::array<std::uint8_t, 8> authenticationTag{};
 };
 

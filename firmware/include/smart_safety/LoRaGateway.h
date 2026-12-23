@@ -14,6 +14,10 @@ namespace smart_safety {
 class LoRaGateway {
  public:
   void begin();
+  // Absent only when Board B is not provisioned (receiver-only operation).
+  const std::optional<LoRaAuthenticator>& authenticator() const {
+    return authenticator_;
+  }
   // Decides BEFORE the ACK whether Board B can take responsibility for the
   // packet. If not, it must stay unacknowledged so that the helmet keeps it.
   // Always true while forwarding is switched off (receiver-only operation).
@@ -27,6 +31,7 @@ class LoRaGateway {
   }
 
   SecureIngestionClient client_;
+  std::optional<LoRaAuthenticator> authenticator_;
   LoRaGatewayQueue queue_;
   std::uint16_t helmetNumber_{0};  // 0 = forwarding off
   // Converts helmet uptime to UTC for a helmet that has never had the time.

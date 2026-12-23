@@ -290,7 +290,12 @@ void beginLoRaFallback() {
                    "provisioned or its ID does not end in a number.");
     return;
   }
-  loraReady = loraLink.begin(*helmetNumber);
+  const auto authenticator = secureIngestion.loRaAuthenticator();
+  if (!authenticator.has_value()) {
+    Serial.println("[TRANSPORT] LoRa fallback OFF: no packet signing key.");
+    return;
+  }
+  loraReady = loraLink.begin(*helmetNumber, *authenticator);
   transport.begin(millis());
   if (!loraReady) {
     Serial.println("[TRANSPORT] LoRa fallback OFF: RA-02 did not start. Check "
