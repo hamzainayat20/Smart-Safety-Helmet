@@ -8,11 +8,16 @@ export class AssessmentStorageError extends Error {
   }
 }
 
+// Realtime Database never stores null, so a field written as null (such as the
+// gas ratios during sensor warm-up) is simply absent when read back. Both forms
+// must compare equal, or a valid assessment looks like a conflict.
 function stableJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  return `{${Object.keys(value).sort().map((key) =>
-    `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+  return `{${Object.keys(value).sort()
+    .filter((key) => value[key] !== null && value[key] !== undefined)
+    .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+    .join(',')}}`;
 }
 
 export function incomingAssessmentShouldReplaceCurrent(current, incoming) {

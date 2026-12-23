@@ -6,6 +6,7 @@ import {
   createAssessmentEventHandler,
   createAssessmentProcessor,
 } from '../src/assessment_pipeline.js';
+import { persistSafetyAssessment } from '../src/assessment_storage.js';
 import {
   assessmentInputFromTelemetry,
   createInferenceClient,
@@ -160,6 +161,68 @@ test('pipeline stores assessment history/current and is idempotent', async () =>
   const duplicate = await processor(telemetry());
   assert.equal(duplicate.duplicate, true);
   assert.equal(calls, 1);
+});
+
+// The real Realtime Database never stores null, empty objects or empty arrays.
+function asFirebaseStores(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.length === 0 ? null : value.map(asFirebaseStores);
+  }
+  const entries = Object.entries(value)
+    .map(([key, child]) => [key, asFirebaseStores(child)])
+    .filter(([, child]) => child !== null);
+  return entries.length === 0 ? null : Object.fromEntries(entries);
+}
+
+class NullDroppingDatabase extends FakeDatabase {
+  ref(path) {
+    const reference = super.ref(path);
+    return {
+      ...reference,
+      transaction: (updater) => reference.transaction((current) => {
+        const next = updater(current);
+        return next === undefined ? undefined : asFirebaseStores(next);
+      }),
+    };
+  }
+}
+
+function warmUpFallAssessment(overrides = {}) {
+  return assessment({
+    gasInputMode: 'baselineLearning', mq7Ratio: null, mq135Ratio: null,
+    gasThresholdRisk: 'unknown', gas: { status: 'unavailable' },
+    fall: { status: 'evaluated', probability: 0.97, threshold: 0.46, modelVersion: '2.0' },
+    overallRisk: 'critical',
+    reasonCodes: ['FALL_DETECTED', 'GAS_MODEL_UNAVAILABLE', 'GAS_SENSOR_WARMING'],
+    recommendationCodes: ['CHECK_WORKER_IMMEDIATELY'],
+    ...overrides,
+  });
+}
+
+test('a fall during gas warm-up completes although Firebase drops null ratios', async () => {
+  const database = new NullDroppingDatabase(telemetry({ mq7WarmUp: true, mq135WarmUp: true }));
+  const process = createAssessmentProcessor({
+    database,
+    inferenceClient: { assess: async () => warmUpFallAssessment() },
+    clock: () => now,
+  });
+  const result = await process(telemetry());
+  assert.equal(result.status, 'completed');
+  assert.ok(result.assessment.reasonCodes.includes('FALL_DETECTED'));
+  assert.equal(database.data.helmets.helmet001.currentAssessment.eventId, 'event_1');
+});
+
+test('a genuinely different stored assessment is still a conflict', async () => {
+  const database = new NullDroppingDatabase();
+  await persistSafetyAssessment(database, warmUpFallAssessment());
+  await assert.rejects(
+    persistSafetyAssessment(database, warmUpFallAssessment({
+      fall: { status: 'evaluated', probability: 0.5, threshold: 0.46, modelVersion: '2.0' },
+    })),
+    { code: 'ASSESSMENT_EVENT_CONFLICT' },
+  );
 });
 
 test('pipeline records a safe error code and never creates a fake assessment', async () => {
