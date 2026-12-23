@@ -7,6 +7,7 @@
 #include <Wire.h>
 
 #include "smart_safety/HardwareInterfaces.h"
+#include "smart_safety/SoftwareI2cBus.h"
 
 namespace smart_safety {
 
@@ -47,6 +48,31 @@ class ArduinoAnalogInput final : public AnalogInput {
 
  private:
   int pin_;
+};
+
+// The motion sensor's two pins as open-drain lines with the internal pull-ups,
+// the same electrical setup that Wire uses.
+class ArduinoI2cLines final : public I2cLines {
+ public:
+  ArduinoI2cLines(int sdaPin, int sclPin) : sdaPin_(sdaPin), sclPin_(sclPin) {}
+
+  void begin() {
+    for (const int pin : {sdaPin_, sclPin_}) {
+      digitalWrite(pin, HIGH);
+      pinMode(pin, INPUT | OUTPUT_OPEN_DRAIN | PULLUP);
+      digitalWrite(pin, HIGH);
+    }
+  }
+
+  void setScl(bool released) override { digitalWrite(sclPin_, released); }
+  void setSda(bool released) override { digitalWrite(sdaPin_, released); }
+  bool scl() override { return digitalRead(sclPin_) == HIGH; }
+  bool sda() override { return digitalRead(sdaPin_) == HIGH; }
+  void delayUs(std::uint32_t us) override { delayMicroseconds(us); }
+
+ private:
+  int sdaPin_;
+  int sclPin_;
 };
 
 class ArduinoTwoWireBus final : public I2cBus {

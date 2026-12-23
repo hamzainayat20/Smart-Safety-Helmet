@@ -1,6 +1,5 @@
 #include <Arduino.h>
 #include <DHT.h>
-#include <Wire.h>
 #include <esp_system.h>
 
 #include <algorithm>
@@ -72,7 +71,8 @@ DHT dht(config::kDht22Pin, DHT22);
 ArduinoDht22Reader dhtReader(dht);
 ArduinoAnalogInput mq7Input(config::kMq7AnalogPin);
 ArduinoAnalogInput mq135Input(config::kMq135AnalogPin);
-ArduinoTwoWireBus i2cBus(Wire);
+ArduinoI2cLines i2cLines(config::kI2cSdaPin, config::kI2cSclPin);
+SoftwareI2cBus i2cBus(i2cLines);
 DHT22Sensor dhtSensor(dhtReader, config::kDhtIntervalMs,
                       config::kDht22Installed, config::kDhtFailureBackoffMs,
                       config::kDhtFailuresBeforeBackoff);
@@ -375,8 +375,7 @@ bool serviceLoRaFallback(const MotionView& view, std::uint32_t nowMs) {
 
 void setup() {
   Serial.begin(115200);
-  Wire.begin(config::kI2cSdaPin, config::kI2cSclPin);
-  Wire.setClock(100000);
+  i2cLines.begin();
   if (config::kDht22Installed) dht.begin();
   mq7Input.begin();
   if (config::kMq135AnalogEnabled) mq135Input.begin();
@@ -527,7 +526,7 @@ void loop() {
   Serial.printf("STATUS imu=%s whoami=0x%02X calibration=%s window=%u/%u "
                 "windowRestarts=%lu saturatedWindows=%lu imuReadFailures=%lu "
                 "imuReinit=%lu maxLateMs=%lu lastRestartDevMs=%ld "
-                "droppedSlots=%lu\n",
+                "droppedSlots=%lu imuRepeatedReads=%lu\n",
                 MpuSensor::modelName(view.model), view.whoAmI,
                 calibrationStateName(view.status.calibration),
                 static_cast<unsigned>(view.status.windowFill),
@@ -539,7 +538,8 @@ void loop() {
                 static_cast<unsigned long>(view.status.maxSampleLatenessMs),
                 static_cast<long>(view.status.lastRestartDeviationMs),
                 static_cast<unsigned long>(
-                    droppedMotionSlots.load(std::memory_order_relaxed)));
+                    droppedMotionSlots.load(std::memory_order_relaxed)),
+                static_cast<unsigned long>(i2cBus.recoveredReads()));
 
   bool keepCandidate = false;
 #if SMART_SAFETY_ENABLE_STAGING_NETWORK

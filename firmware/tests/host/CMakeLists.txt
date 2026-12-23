@@ -147,3 +147,19 @@ else()
   )
 endif()
 add_test(NAME lora_authentication_tests COMMAND lora_authentication_tests)
+
+add_executable(
+  software_i2c_tests
+  test_software_i2c.cpp
+  ../../src/MpuSensor.cpp
+  ../../src/SoftwareI2cBus.cpp
+)
+target_include_directories(software_i2c_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(software_i2c_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    software_i2c_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME software_i2c_tests COMMAND software_i2c_tests)
