@@ -191,7 +191,12 @@ final class GpsMapViewModel extends ChangeNotifier {
 
   HelmetMapItem _project(Helmet helmet) {
     final reading = dashboard.readingFor(helmet.helmetId);
-    final phoneLocation = dashboard.workerLocationFor(helmet.helmetId);
+    final latestPhoneLocation = dashboard.workerLocationFor(helmet.helmetId);
+    // The phone is preferred, but not when it has stopped updating and the
+    // helmet's own GPS has a newer position.
+    final phoneLocation = _helmetGpsReplaces(latestPhoneLocation, reading)
+        ? null
+        : latestPhoneLocation;
     final sensorState = dashboard.monitoringStateFor(helmet);
     final activeAlerts =
         dashboard.alerts
@@ -215,6 +220,13 @@ final class GpsMapViewModel extends ChangeNotifier {
       phoneLocation: phoneLocation,
     );
   }
+
+  bool _helmetGpsReplaces(WorkerLocation? phone, SensorReading? reading) =>
+      phone != null &&
+      reading != null &&
+      reading.hasHelmetGps &&
+      _clock().toUtc().difference(phone.updatedAt) > gpsStaleAfter &&
+      reading.location!.capturedAt.isAfter(phone.updatedAt);
 
   HelmetMapItem _withSimulatedLocation(HelmetMapItem item, int index) {
     final location = simulatedLocations.locationFor(item.helmet, index);
@@ -255,7 +267,8 @@ final class GpsMapViewModel extends ChangeNotifier {
           ? HelmetMapState.gpsAcquiring
           : HelmetMapState.gpsLost;
     }
-    if (location.isLastKnown || reading.gpsStatus != GpsStatus.valid) {
+    if (!reading.hasHelmetGps &&
+        (location.isLastKnown || reading.gpsStatus != GpsStatus.valid)) {
       return HelmetMapState.gpsLost;
     }
     final age = _clock().toUtc().difference(location.capturedAt);

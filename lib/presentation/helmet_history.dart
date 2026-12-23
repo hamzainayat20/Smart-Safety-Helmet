@@ -6,13 +6,14 @@ import '../domain/models.dart';
 /// Values of one sensor channel from [history], oldest first.
 ///
 /// [history] is the real reading history from `ReadingRepository`; missing
-/// and non-finite values are skipped rather than filled in.
+/// and non-finite values are skipped rather than filled in. Ordered by when the
+/// helmet measured each value, because queued LoRa readings arrive late.
 List<double> trendSeries(
   List<SensorReading> history,
   num? Function(SensorReading reading) select,
 ) {
   final ordered = [...history]
-    ..sort((a, b) => a.serverReceivedAt.compareTo(b.serverReceivedAt));
+    ..sort((a, b) => a.measuredAt.compareTo(b.measuredAt));
   final values = <double>[];
   for (final reading in ordered) {
     final value = select(reading)?.toDouble();

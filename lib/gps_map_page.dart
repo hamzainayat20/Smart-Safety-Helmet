@@ -355,7 +355,7 @@ class _GpsMapPageState extends State<GpsMapPage> {
               label: 'Freshness',
               value: item.reading == null
                   ? 'No telemetry received'
-                  : 'Updated ${formatRelativeTime(item.reading!.serverReceivedAt)}',
+                  : 'Updated ${formatRelativeTime(item.reading!.measuredAt)}',
             ),
             KeyValueRow(label: 'GPS', value: _gpsDescription(item)),
             if (item.phoneLocation != null)
@@ -979,6 +979,12 @@ String _gpsDescription(HelmetMapItem item) {
         const Duration(minutes: 2);
     return '${stale ? 'Location may be stale' : 'Phone GPS'} • '
         '${formatRelativeTime(item.phoneLocation!.updatedAt)}';
+  }
+  final reading = item.reading;
+  if (reading != null && reading.hasHelmetGps) {
+    final fresh = reading.helmetGpsIsFresh(DateTime.now());
+    return '${fresh ? 'Helmet GPS' : 'Helmet GPS may be stale'} • '
+        '${formatRelativeTime(location.capturedAt)}';
   }
   final prefix = location.isLastKnown ? 'Last Known • ' : 'Valid fix • ';
   return '$prefix${formatRelativeTime(location.capturedAt)}';

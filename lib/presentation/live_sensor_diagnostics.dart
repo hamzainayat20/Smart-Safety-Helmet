@@ -21,7 +21,7 @@ String sensorFaultLabel(SensorFault fault) => switch (fault) {
   SensorFault.mq135HeaterStateUnknown =>
     'Air-quality sensor (MQ-135) heater state unknown',
   SensorFault.fallWindowUnavailable => 'Fall-model window not ready',
-  SensorFault.gpsUnavailable => 'GPS not fitted',
+  SensorFault.gpsUnavailable => 'No GPS position yet',
   SensorFault.batteryUnavailable => 'Battery monitor not fitted',
 };
 
@@ -55,10 +55,7 @@ class LiveSensorDiagnostics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final updated = formatRelativeTime(
-      reading.serverReceivedAt,
-      nowUtc: nowUtc,
-    );
+    final updated = formatRelativeTime(reading.measuredAt, nowUtc: nowUtc);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -262,6 +259,13 @@ class LiveSensorDiagnostics extends StatelessWidget {
           value: isLive
               ? '${_connectivityLabel(reading.connectivity)} · updated $updated'
               : 'Stale · last updated $updated',
+        ),
+        KeyValueRow(
+          label: 'Received over',
+          value: [
+            readingTransportLabel(reading) ?? unavailableLabel,
+            ?readingDelayLabel(reading),
+          ].join(' · '),
         ),
         KeyValueRow(
           label: 'Device clock',

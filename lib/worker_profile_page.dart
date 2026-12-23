@@ -80,7 +80,7 @@ class WorkerProfilePage extends StatelessWidget {
                             label: 'Last Update',
                             value: reading == null
                                 ? null
-                                : formatRelativeTime(reading.serverReceivedAt),
+                                : formatRelativeTime(reading.measuredAt),
                             icon: Icons.schedule_rounded,
                           ),
                           MetricTile(

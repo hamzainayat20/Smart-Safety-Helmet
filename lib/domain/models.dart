@@ -68,6 +68,10 @@ enum MonitoringState {
 
 enum ConnectivityStatus { online, degraded, offlineBuffering, offline }
 
+/// How a reading reached the cloud. LoRa is the backup used when the helmet has
+/// no working Wi-Fi.
+enum ReadingTransport { wifi, lora }
+
 enum GpsStatus { acquiring, valid, lost, invalid }
 
 enum FallStatus {
@@ -760,6 +764,7 @@ final class SensorReading {
     required this.gpsStatus,
     this.batteryPct,
     required this.connectivity,
+    this.transport,
     required this.firmwareVersion,
     required this.severity,
   }) : sensorFaults = List<SensorFault>.unmodifiable(sensorFaults),
@@ -892,8 +897,47 @@ final class SensorReading {
   final GpsStatus gpsStatus;
   final int? batteryPct;
   final ConnectivityStatus connectivity;
+
+  /// Null when the record does not say (telemetry before schema 2.0).
+  final ReadingTransport? transport;
   final String firmwareVersion;
   final SafetySeverity severity;
+
+  /// A reading that took longer than this to arrive waited in a queue.
+  static const Duration delayedAfter = Duration(seconds: 15);
+
+  /// When the helmet measured this, which is what decides whether it is
+  /// current. Never later than its arrival, so that a helmet clock running
+  /// ahead cannot make a reading look newer than it is.
+  DateTime get measuredAt => deviceTimestamp.isBefore(serverReceivedAt)
+      ? deviceTimestamp
+      : serverReceivedAt;
+
+  /// Time between measurement and arrival at the server.
+  Duration get deliveryDelay => serverReceivedAt.difference(measuredAt);
+
+  bool get isDelayed => deliveryDelay > delayedAfter;
+
+  /// True when the helmet's own GPS supplied [location]. Schema 2.0 always
+  /// calls it "last known" and gives its capture time, so whether it is
+  /// current depends on its age and not on that flag.
+  bool get hasHelmetGps => schemaVersion == '2.0' && location != null;
+
+  static const Duration helmetGpsFreshFor = Duration(minutes: 2);
+
+  bool helmetGpsIsFresh(DateTime nowUtc) =>
+      hasHelmetGps &&
+      nowUtc.toUtc().difference(location!.capturedAt) <= helmetGpsFreshFor;
+
+  static ReadingTransport? _transportFrom(Map<String, dynamic> json) =>
+      switch (json['transport']) {
+        'lora' => ReadingTransport.lora,
+        'wifi' => ReadingTransport.wifi,
+        // Schema 2.0 firmware marks only LoRa readings.
+        null when json['schemaVersion'] == '2.0' => ReadingTransport.wifi,
+        // An unknown value must not make the safety telemetry unusable.
+        _ => null,
+      };
 
   factory SensorReading.fromJson(Map<String, dynamic> json) {
     var gpsStatus = _enumValue(json, 'gpsStatus', GpsStatus.values);
@@ -991,6 +1035,7 @@ final class SensorReading {
         ConnectivityStatus.values,
         aliases: {'offline_buffering': ConnectivityStatus.offlineBuffering},
       ),
+      transport: _transportFrom(json),
       firmwareVersion: _requiredString(json, 'firmwareVersion'),
       severity: json['severity'] == null
           ? SafetySeverity.unassessed
@@ -1042,6 +1087,7 @@ final class SensorReading {
     'connectivity': connectivity == ConnectivityStatus.offlineBuffering
         ? 'offline_buffering'
         : connectivity.name,
+    if (transport != null) 'transport': transport!.name,
     'firmwareVersion': firmwareVersion,
     'severity': severity.name,
   };

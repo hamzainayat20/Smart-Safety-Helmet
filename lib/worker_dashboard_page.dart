@@ -136,6 +136,8 @@ class WorkerDashboardPage extends StatelessWidget {
                     reading == null
                         ? 'Link unknown'
                         : 'Link ${_connectivityLabel(reading.connectivity)}',
+                    ?readingTransportLabel(reading),
+                    ?readingDelayLabel(reading),
                     formatWorkerLocationStatus(workerLocation),
                   ],
           ),

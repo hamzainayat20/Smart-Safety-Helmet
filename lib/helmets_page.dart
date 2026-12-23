@@ -309,6 +309,8 @@ class _HelmetCard extends StatelessWidget {
                         updated == null
                             ? 'Never updated'
                             : 'Last update ${formatRelativeTime(updated)}',
+                        ?readingTransportLabel(reading),
+                        ?readingDelayLabel(reading),
                         if (helmet.firmwareVersion != null)
                           'FW ${helmet.firmwareVersion}',
                       ].join(' • '),

@@ -201,7 +201,11 @@ class _WorkerAlertCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Helmet ${alert.helmetId} • ${formatRelativeTime(alert.serverReceivedAt)}',
+                      [
+                        'Helmet ${alert.helmetId}',
+                        formatRelativeTime(alert.serverReceivedAt),
+                        ?alertDelayLabel(alert),
+                      ].join(' • '),
                       style: AppTypography.caption.copyWith(
                         color: AppColors.textSecondary,
                       ),

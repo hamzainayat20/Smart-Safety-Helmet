@@ -397,6 +397,7 @@ class SensorDetailScreen extends StatelessWidget {
   );
 
   String _gpsValue(SensorReading reading) => switch (reading.gpsStatus) {
+    _ when reading.hasHelmetGps => 'Helmet GPS',
     GpsStatus.valid when reading.location != null => 'Valid',
     GpsStatus.acquiring => 'Acquiring',
     GpsStatus.lost => 'Lost',
@@ -404,6 +405,8 @@ class SensorDetailScreen extends StatelessWidget {
   };
 
   String _gpsStatus(SensorReading reading) => switch (reading.gpsStatus) {
+    _ when reading.hasHelmetGps =>
+      'Position ${formatRelativeTime(reading.location!.capturedAt)}',
     GpsStatus.valid when reading.location != null =>
       reading.location!.isLastKnown ? 'Last known' : 'Current fix',
     GpsStatus.acquiring => 'Acquiring',
@@ -414,6 +417,10 @@ class SensorDetailScreen extends StatelessWidget {
 
   SafetyStatus _gpsSafetyStatus(SensorReading reading) =>
       switch (reading.gpsStatus) {
+        _ when reading.hasHelmetGps =>
+          reading.helmetGpsIsFresh(DateTime.now())
+              ? SafetyStatus.normal
+              : SafetyStatus.stale,
         GpsStatus.valid when reading.location != null =>
           reading.location!.isLastKnown
               ? SafetyStatus.stale

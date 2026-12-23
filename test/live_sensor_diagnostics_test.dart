@@ -261,7 +261,7 @@ void main() {
       'Gas sensor (MQ-7) not reading',
       'Air-quality sensor (MQ-135) not fitted',
       'Fall-model window not ready',
-      'GPS not fitted',
+      'No GPS position yet',
       'Battery monitor not fitted',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);

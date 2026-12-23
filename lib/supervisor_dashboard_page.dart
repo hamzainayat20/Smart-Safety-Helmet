@@ -191,7 +191,19 @@ class _SupervisorDashboardPageState extends State<SupervisorDashboardPage> {
                     updated:
                         viewModel.lastUpdateFor(filteredHelmets[index]) == null
                         ? 'Never updated'
-                        : 'Last update ${formatRelativeTime(viewModel.lastUpdateFor(filteredHelmets[index])!)}',
+                        : [
+                            'Last update ${formatRelativeTime(viewModel.lastUpdateFor(filteredHelmets[index])!)}',
+                            ?readingTransportLabel(
+                              viewModel.readingFor(
+                                filteredHelmets[index].helmetId,
+                              ),
+                            ),
+                            ?readingDelayLabel(
+                              viewModel.readingFor(
+                                filteredHelmets[index].helmetId,
+                              ),
+                            ),
+                          ].join(' • '),
                     statusLabel: viewModel.stateLabelFor(
                       filteredHelmets[index],
                     ),
@@ -554,7 +566,11 @@ class _AttentionTile extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        'Helmet ${alert.helmetId} • ${formatRelativeTime(alert.serverReceivedAt)}',
+                        [
+                          'Helmet ${alert.helmetId}',
+                          formatRelativeTime(alert.serverReceivedAt),
+                          ?alertDelayLabel(alert),
+                        ].join(' • '),
                         style: AppTypography.caption.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -735,7 +751,11 @@ class _ActivityRow extends StatelessWidget {
                   style: AppTypography.bodyStrong,
                 ),
                 Text(
-                  '$workerName · Helmet ${alert.helmetId}',
+                  [
+                    workerName,
+                    'Helmet ${alert.helmetId}',
+                    ?alertDelayLabel(alert),
+                  ].join(' · '),
                   style: AppTypography.caption.copyWith(
                     color: AppColors.textSecondary,
                   ),

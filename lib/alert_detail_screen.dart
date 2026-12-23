@@ -126,7 +126,10 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
                           ),
                         ),
                         Text(
-                          'Received ${formatRelativeTime(alert.serverReceivedAt)}',
+                          [
+                            'Received ${formatRelativeTime(alert.serverReceivedAt)}',
+                            ?alertDelayLabel(alert),
+                          ].join(' • '),
                           style: AppTypography.caption.copyWith(
                             color: AppColors.textSecondary,
                           ),

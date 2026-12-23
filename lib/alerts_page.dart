@@ -318,7 +318,11 @@ class _AlertCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${formatRelativeTime(alert.serverReceivedAt)} • ${formatUtcTimestamp(alert.serverReceivedAt)}',
+                      [
+                        formatRelativeTime(alert.serverReceivedAt),
+                        formatUtcTimestamp(alert.serverReceivedAt),
+                        ?alertDelayLabel(alert),
+                      ].join(' • '),
                       style: AppTypography.caption.copyWith(
                         color: AppColors.textSecondary,
                       ),

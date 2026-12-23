@@ -27,6 +27,33 @@ String formatRelativeTime(DateTime timestamp, {DateTime? nowUtc}) {
   return '${difference.inDays} days ago';
 }
 
+String? readingTransportLabel(SensorReading? reading) =>
+    switch (reading?.transport) {
+      ReadingTransport.wifi => 'Wi-Fi',
+      ReadingTransport.lora => 'LoRa backup',
+      null => null,
+    };
+
+/// "Delayed 40 s" or "Delayed 5 min"; null when it arrived promptly.
+String? readingDelayLabel(SensorReading? reading) {
+  if (reading == null || !reading.isDelayed) return null;
+  return 'Delayed ${_formatDelay(reading.deliveryDelay)}';
+}
+
+/// "happened 5 min earlier" for an alert whose reading arrived late, so that
+/// it does not look like something that has only just happened; else null.
+String? alertDelayLabel(SafetyAlert alert) {
+  final delay = alert.serverReceivedAt.difference(alert.deviceTimestamp);
+  if (delay <= SensorReading.delayedAfter) return null;
+  return 'happened ${_formatDelay(delay)} earlier';
+}
+
+String _formatDelay(Duration delay) {
+  if (delay.inSeconds < 60) return '${delay.inSeconds} s';
+  if (delay.inMinutes < 60) return '${delay.inMinutes} min';
+  return '${delay.inHours} h';
+}
+
 String formatCoordinates(GPSLocation? location) {
   if (location == null) return 'Location unavailable';
   final latitudeDirection = location.latitudeDegrees >= 0 ? 'N' : 'S';

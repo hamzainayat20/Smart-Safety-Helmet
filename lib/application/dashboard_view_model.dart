@@ -279,8 +279,10 @@ final class DashboardViewModel extends ChangeNotifier {
     return List.unmodifiable(result);
   }
 
+  /// Judged by when the helmet measured the reading, not when it arrived: a
+  /// reading that waited in the LoRa queue is old even if it was just received.
   bool isStale(SensorReading reading) =>
-      _clock().toUtc().difference(reading.serverReceivedAt) > staleAfter;
+      _clock().toUtc().difference(reading.measuredAt) > staleAfter;
 
   MonitoringState monitoringStateFor(Helmet helmet) {
     if (_repositoryError?.code == 'PERMISSION_DENIED') {
@@ -362,7 +364,7 @@ final class DashboardViewModel extends ChangeNotifier {
   };
 
   DateTime? lastUpdateFor(Helmet helmet) =>
-      readingFor(helmet.helmetId)?.serverReceivedAt ?? helmet.lastSeenAt;
+      readingFor(helmet.helmetId)?.measuredAt ?? helmet.lastSeenAt;
 
   bool hasActiveAlert(String helmetId, AlertType type) => _alerts.any(
     (alert) =>
