@@ -10,9 +10,6 @@
 
 #if SMART_SAFETY_LORA_RECEIVER_BUILD || SMART_SAFETY_LORA_SENDER_BUILD
 
-#include <LoRa.h>
-#include <SPI.h>
-
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -23,6 +20,7 @@
 #include "smart_safety/LoRaAckPacket.h"
 #include "smart_safety/LoRaDuplicateFilter.h"
 #include "smart_safety/LoRaOfflineQueue.h"
+#include "smart_safety/LoRaRadioConfig.h"
 #include "smart_safety/LoRaTelemetryPacket.h"
 
 #if SMART_SAFETY_LORA_SENDER_BUILD
@@ -43,14 +41,8 @@
 
 namespace {
 
-constexpr int kLoRaSckPin = 18;
-constexpr int kLoRaMisoPin = 19;
-constexpr int kLoRaMosiPin = 23;
-constexpr int kLoRaNssPin = 33;
-constexpr int kLoRaResetPin = 25;
-constexpr int kLoRaDio0Pin = 26;
-constexpr long kLoRaFrequencyHz = 433E6;
-constexpr byte kLoRaSyncWord = 0x12;
+using smart_safety::kLoRaNssPin;
+
 constexpr unsigned long kSendIntervalMs = 2000;
 // Board B waits this long before replying so Board A can switch to receive.
 constexpr unsigned long kAckTurnaroundMs = 10;
@@ -502,9 +494,11 @@ std::uint32_t recoveredByRetry = 0;
 std::uint32_t delayedPackets = 0;
 constexpr unsigned long kSilenceReportMs = 10000;
 unsigned long lastHeardMs = 0;
-// Newest helmet uptime seen in this session, for the age of delayed packets.
+// Newest helmet time seen in this session, for the age of delayed packets.
+// UTC and uptime seconds cannot be compared, so the kind is remembered too.
 std::uint32_t newestSession = 0;
-std::uint32_t newestUptimeSeconds = 0;
+std::uint32_t newestSeconds = 0;
+bool newestIsUtc = false;
 
 // SX1278 RegIrqFlags bit 6 (RxDone), read without disturbing receive mode.
 bool radioHasPacket() {
@@ -631,22 +625,6 @@ void printWiring() {
   Serial.println("Attach the 433 MHz antenna before powering/transmitting.");
 }
 
-bool beginRadio() {
-  SPI.begin(kLoRaSckPin, kLoRaMisoPin, kLoRaMosiPin, kLoRaNssPin);
-  LoRa.setPins(kLoRaNssPin, kLoRaResetPin, kLoRaDio0Pin);
-  if (!LoRa.begin(kLoRaFrequencyHz)) return false;
-
-  LoRa.setSyncWord(kLoRaSyncWord);
-  LoRa.setSpreadingFactor(7);
-  LoRa.setSignalBandwidth(125E3);
-  LoRa.setCodingRate4(5);
-  LoRa.enableCrc();
-  // Low bench-test power reduces current and avoids unnecessarily strong RF.
-  // Board B transmits too (ACKs), so this applies to both boards.
-  LoRa.setTxPower(10);
-  return true;
-}
-
 }  // namespace
 
 void setup() {
@@ -664,7 +642,7 @@ void setup() {
   beginLiveSensors();
 #endif
 
-  radioReady = beginRadio();
+  radioReady = smart_safety::beginLoRaRadio();
   if (!radioReady) {
     Serial.println(
         "[LORA ERROR] RA-02 did not start. Disconnect power and check 3.3V, "
@@ -772,14 +750,16 @@ void loop() {
   }
   const bool delayed = novelty == smart_safety::LoRaPacketNovelty::kLate ||
                        novelty == smart_safety::LoRaPacketNovelty::kTooOld;
+  const bool isUtc = (decoded->flags & smart_safety::kLoRaTimeValid) != 0;
   if (delayed) {
     ++delayedPackets;
     const bool ageKnown = newestSession == decoded->sessionId &&
-                          newestUptimeSeconds >= decoded->deviceTimestampSeconds;
+                          newestIsUtc == isUtc &&
+                          newestSeconds >= decoded->deviceTimestampSeconds;
     Serial.printf(
         "[LORA DELAYED] sequence=%lu ageSeconds=%ld NOT current data%s\n",
         static_cast<unsigned long>(decoded->sequence),
-        ageKnown ? static_cast<long>(newestUptimeSeconds -
+        ageKnown ? static_cast<long>(newestSeconds -
                                      decoded->deviceTimestampSeconds)
                  : -1L,
         novelty == smart_safety::LoRaPacketNovelty::kTooOld
@@ -787,7 +767,8 @@ void loop() {
             : "");
   } else {
     newestSession = decoded->sessionId;
-    newestUptimeSeconds = decoded->deviceTimestampSeconds;
+    newestSeconds = decoded->deviceTimestampSeconds;
+    newestIsUtc = isUtc;
   }
   printDecodedPacket(*decoded, rssi, snr);
   if (!delayed && (decoded->flags & smart_safety::kLoRaRetransmission) != 0) {

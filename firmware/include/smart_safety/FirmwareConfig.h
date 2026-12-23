@@ -13,7 +13,8 @@ inline constexpr std::uint8_t kMpuAddress = 0x68;
 // MQ-7 analog output (AO) via a 10 k (top) / 18 k (bottom) divider into
 // GPIO34 (ADC1, input-only, usable while Wi-Fi is active). Raw ADC only.
 // MQ-7 digital output (DO) stays disconnected; GPIO 27 is not used.
-// GPS, battery, buzzer and LED pins are not defined: that hardware is absent.
+// Battery, buzzer and LED pins are not defined: that hardware is absent.
+// GPS is used only by the LoRa builds (kGpsRxPin / kGpsTxPin below).
 inline constexpr int kMq7AnalogPin = 34;
 inline constexpr bool kMq7AnalogEnabled = true;
 inline constexpr bool kMq7DigitalEnabled = false;
@@ -67,6 +68,18 @@ inline constexpr char kHelmetIdPlaceholder[] = "UNPROVISIONED_HELMET";
 #ifndef SMART_SAFETY_ENABLE_STAGING_NETWORK
 #define SMART_SAFETY_ENABLE_STAGING_NETWORK 0
 #endif
+
+// LoRa fallback through Board B (esp32dev_helmet build only).
+#ifndef SMART_SAFETY_ENABLE_LORA_FALLBACK
+#define SMART_SAFETY_ENABLE_LORA_FALLBACK 0
+#endif
+inline constexpr std::uint32_t kLoRaTelemetryIntervalMs = 2000;
+inline constexpr std::uint32_t kLoRaFailoverAfterMs = 15000;
+inline constexpr std::uint32_t kLoRaRecoverAfterMs = 30000;
+inline constexpr int kGpsRxPin = 16;
+inline constexpr int kGpsTxPin = 17;
+inline constexpr std::uint32_t kGpsBaud = 9600;
+inline constexpr std::uint32_t kGpsMaximumAgeMs = 10000;
 
 inline constexpr std::size_t kOfflineBufferCapacity = 10;
 inline constexpr std::uint32_t kNetworkRequestTimeoutMs = 5000;

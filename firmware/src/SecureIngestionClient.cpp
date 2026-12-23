@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <ctime>
 #include <deque>
@@ -110,6 +111,7 @@ struct SecureIngestionClient::Impl {
   bool ready{false};
   std::uint32_t retryDelayMs{1000};
   std::string assessmentStatus;
+  std::atomic<bool> serverReachable{true};
 
   ~Impl() {
     if (mutex != nullptr) vSemaphoreDelete(mutex);
@@ -227,6 +229,7 @@ struct SecureIngestionClient::Impl {
         continue;
       }
       const int status = send(pending);
+      serverReachable.store(status > 0 || status == HTTPC_ERROR_READ_TIMEOUT);
       if (status == 200 || status == 202) {
         Serial.printf("UPLOAD accepted event=%s status=%d assessmentStatus=%s\n",
                       pending.eventId.c_str(), status,
@@ -289,6 +292,9 @@ bool SecureIngestionClient::enqueue(std::string eventId,
 bool SecureIngestionClient::configured() const { return impl_->ready; }
 bool SecureIngestionClient::timeSynchronized() const {
   return impl_->utcNowMs() != 0;
+}
+bool SecureIngestionClient::networkUp() const {
+  return WiFi.status() == WL_CONNECTED && impl_->serverReachable.load();
 }
 std::uint64_t SecureIngestionClient::utcNowMs() const {
   return impl_->utcNowMs();

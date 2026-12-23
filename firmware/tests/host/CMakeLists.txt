@@ -95,3 +95,19 @@ else()
   )
 endif()
 add_test(NAME lora_offline_queue_tests COMMAND lora_offline_queue_tests)
+
+add_executable(
+  lora_fallback_tests
+  test_lora_fallback.cpp
+  ../../src/FallDetectionEngine.cpp
+  ../../src/LoRaPacketBuilder.cpp
+)
+target_include_directories(lora_fallback_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_fallback_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_fallback_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_fallback_tests COMMAND lora_fallback_tests)

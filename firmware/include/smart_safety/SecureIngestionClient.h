@@ -21,6 +21,10 @@ class SecureIngestionClient {
   bool enqueue(std::string eventId, std::string canonicalJson);
   bool configured() const;
   bool timeSynchronized() const;
+  // True while Wi-Fi is connected and the last upload reached the server. Any
+  // HTTP answer (even an error) or a slow server counts as reached, because
+  // another transport to the same server would not help.
+  bool networkUp() const;
   std::uint64_t utcNowMs() const;
   const std::string& helmetId() const;
 

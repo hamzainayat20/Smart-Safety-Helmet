@@ -3,6 +3,7 @@
 #include <Wire.h>
 #include <esp_system.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <optional>
@@ -22,6 +23,19 @@
 #include "smart_safety/SecureIngestionClient.h"
 #include "smart_safety/SensorManager.h"
 #include "smart_safety/TelemetryBuilder.h"
+
+#if SMART_SAFETY_ENABLE_LORA_FALLBACK
+#include <TinyGPSPlus.h>
+
+#include <vector>
+
+#include "smart_safety/LoRaHelmetLink.h"
+#include "smart_safety/LoRaPacketBuilder.h"
+#include "smart_safety/TransportSelector.h"
+#if !SMART_SAFETY_ENABLE_STAGING_NETWORK
+#error "The LoRa fallback needs the Wi-Fi transport it falls back from"
+#endif
+#endif
 
 #ifndef SMART_SAFETY_PROVISIONER_BUILD
 #define SMART_SAFETY_PROVISIONER_BUILD 0
@@ -224,6 +238,134 @@ void reportTransitions(const MotionView& view) {
   reportedMq135Rail = mq135Sensor.lastReadAtRail();
 }
 
+#if SMART_SAFETY_ENABLE_LORA_FALLBACK
+
+HardwareSerial gpsSerial(2);
+TinyGPSPlus gps;
+LoRaHelmetLink loraLink;
+TransportSelector transport(config::kLoRaFailoverAfterMs,
+                            config::kLoRaRecoverAfterMs);
+bool loraReady = false;
+std::uint32_t lastLoRaLiveMs = 0;
+std::uint32_t lastLoRaStatusMs = 0;
+// Readings taken while Wi-Fi is down but LoRa has not taken over yet. They are
+// sent over LoRa if it does, and discarded if Wi-Fi returns first, because the
+// Wi-Fi buffer still holds the same readings.
+std::vector<LoRaTelemetryPacket> outageReadings;
+constexpr std::size_t kMaxOutageReadings = 8;
+
+LoRaGpsReading readGps() {
+  LoRaGpsReading reading;
+  if (gps.satellites.isValid() &&
+      gps.satellites.age() <= config::kGpsMaximumAgeMs) {
+    reading.satellites = static_cast<std::uint8_t>(
+        std::min<std::uint32_t>(gps.satellites.value(), 255));
+  }
+  if (gps.location.isValid() &&
+      gps.location.age() <= config::kGpsMaximumAgeMs) {
+    reading.hasFix = true;
+    reading.latitude = gps.location.lat();
+    reading.longitude = gps.location.lng();
+    reading.fixAgeMs = gps.location.age();
+  }
+  return reading;
+}
+
+LoRaTelemetryPacket makeLoRaPacket(const SensorSnapshot& snapshot,
+                                   std::uint32_t nowMs) {
+  LoRaPacketTime time{nowMs, std::nullopt};
+  if (secureIngestion.timeSynchronized()) time.utcMs = secureIngestion.utcNowMs();
+  return buildLoRaTelemetryPacket(snapshot, readGps(), time);
+}
+
+void beginLoRaFallback() {
+  gpsSerial.setRxBufferSize(1024);
+  gpsSerial.begin(config::kGpsBaud, SERIAL_8N1, config::kGpsRxPin,
+                  config::kGpsTxPin);
+  const auto helmetNumber = secureIngestion.configured()
+                                ? helmetNumberFromId(secureIngestion.helmetId())
+                                : std::nullopt;
+  if (!helmetNumber.has_value()) {
+    Serial.println("[TRANSPORT] LoRa fallback OFF: the helmet is not "
+                   "provisioned or its ID does not end in a number.");
+    return;
+  }
+  loraReady = loraLink.begin(*helmetNumber);
+  transport.begin(millis());
+  if (!loraReady) {
+    Serial.println("[TRANSPORT] LoRa fallback OFF: RA-02 did not start. Check "
+                   "3.3V, GND, SCK, MISO, MOSI, NSS and RESET. Wi-Fi only.");
+    return;
+  }
+  Serial.printf("[TRANSPORT] mode=WIFI, LoRa on standby for helmet %u.\n",
+                static_cast<unsigned>(*helmetNumber));
+}
+
+// Runs the fallback. Returns true while LoRa is the live transport, in which
+// case the Wi-Fi telemetry path must not run.
+bool serviceLoRaFallback(const MotionView& view, std::uint32_t nowMs) {
+  while (gpsSerial.available() > 0) gps.encode(gpsSerial.read());
+  if (!loraReady) return false;
+
+  const bool networkUp = secureIngestion.networkUp();
+  if (transport.update(networkUp, nowMs)) {
+    if (transport.mode() == TransportMode::kLoRa) {
+      Serial.println("[TRANSPORT] mode=LORA (no working Wi-Fi for 15 s)");
+      for (const auto& reading : outageReadings) loraLink.store(reading);
+      lastLoRaLiveMs = nowMs - config::kLoRaTelemetryIntervalMs;
+      lastLoRaStatusMs = nowMs;
+      pendingTelemetry = false;
+    } else {
+      Serial.printf("[TRANSPORT] mode=WIFI (stable for 30 s), "
+                    "loraQueued=%u\n",
+                    static_cast<unsigned>(loraLink.queued()));
+    }
+    outageReadings.clear();
+  }
+  if (transport.mode() == TransportMode::kWifi) {
+    if (networkUp) outageReadings.clear();
+    loraLink.service(LoRaHelmetLink::kNoLivePackets);  // finish any backlog
+    return false;
+  }
+
+  if (static_cast<std::uint32_t>(nowMs - lastLoRaLiveMs) >=
+      config::kLoRaTelemetryIntervalMs) {
+    lastLoRaLiveMs = nowMs;
+    SensorSnapshot snapshot = sensors.snapshot();
+    snapshot.gasWarmingUp = nowMs < config::kGasWarmUpMs;
+    if (view.latest.has_value() &&
+        motionSampleIsFresh(nowMs, view.latestMs, config::kMotionStaleMs)) {
+      snapshot.motion = view.latest;
+    }
+    snapshot.fallStatus = view.status.localFallStatus;
+    if (view.candidate.has_value()) {
+      snapshot.fallWindow =
+          FallWindowEvidence{view.candidate->features, std::nullopt};
+      consumeCandidate(view.candidate->windowEndMs);
+    }
+    loraLink.sendLive(makeLoRaPacket(snapshot, nowMs));
+  }
+  const std::uint32_t sinceLive = millis() - lastLoRaLiveMs;
+  loraLink.service(sinceLive < config::kLoRaTelemetryIntervalMs
+                       ? config::kLoRaTelemetryIntervalMs - sinceLive
+                       : 0);
+
+  if (static_cast<std::uint32_t>(nowMs - lastLoRaStatusMs) >= 10000) {
+    lastLoRaStatusMs = nowMs;
+    Serial.printf("[TRANSPORT] mode=LORA network=%s loraQueued=%u "
+                  "windowRestarts=%lu maxLateMs=%lu droppedSlots=%lu\n",
+                  networkUp ? "up" : "down",
+                  static_cast<unsigned>(loraLink.queued()),
+                  static_cast<unsigned long>(view.status.windowRestarts),
+                  static_cast<unsigned long>(view.status.maxSampleLatenessMs),
+                  static_cast<unsigned long>(
+                      droppedMotionSlots.load(std::memory_order_relaxed)));
+  }
+  return true;
+}
+
+#endif  // SMART_SAFETY_ENABLE_LORA_FALLBACK
+
 }  // namespace
 
 void setup() {
@@ -279,6 +421,9 @@ void setup() {
                    "the esp32dev_provisioner build first.");
   }
 #endif
+#if SMART_SAFETY_ENABLE_LORA_FALLBACK
+  beginLoRaFallback();
+#endif
 }
 
 void loop() {
@@ -291,6 +436,13 @@ void loop() {
     return;
   }
   reportTransitions(view);
+
+#if SMART_SAFETY_ENABLE_LORA_FALLBACK
+  if (serviceLoRaFallback(view, nowMs)) {
+    delay(1);
+    return;
+  }
+#endif
 
   if (!pendingTelemetry && telemetrySchedule.due(nowMs) && eventIds != nullptr) {
     pendingTelemetry = true;
@@ -341,6 +493,15 @@ void loop() {
     }
     snapshot.fallWindow = evidence;
   }
+
+#if SMART_SAFETY_ENABLE_LORA_FALLBACK
+  if (loraReady && !secureIngestion.networkUp()) {
+    if (outageReadings.size() == kMaxOutageReadings) {
+      outageReadings.erase(outageReadings.begin());
+    }
+    outageReadings.push_back(makeLoRaPacket(snapshot, nowMs));
+  }
+#endif
 
   const auto eventId = eventIds->next();
   const TelemetryMetadata metadata{
