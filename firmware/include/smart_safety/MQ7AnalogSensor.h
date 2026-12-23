@@ -10,7 +10,7 @@ namespace smart_safety {
 
 inline constexpr int kAdcMaxRaw = 4095;
 
-// MQ-7 analog output (AO) through a 10 k / 20 k divider into GPIO34.
+// MQ-7 analog output (AO) through a 10 k / 18 k divider into GPIO34.
 // Reports the raw ADC count only. It does not, and must not, convert to CO
 // ppm: the sensor is uncalibrated and its heater cycle is not controlled.
 // Readings at either ADC rail (0 or 4095) are rejected as mq7ReadFailed:

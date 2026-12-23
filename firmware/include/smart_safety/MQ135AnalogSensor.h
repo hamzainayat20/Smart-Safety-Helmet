@@ -9,7 +9,7 @@
 
 namespace smart_safety {
 
-// MQ-135 analog output (AO) through a 10 k / 20 k divider into GPIO35.
+// MQ-135 analog output (AO) through a 10 k / 18 k divider into GPIO35.
 // Mirrors MQ7AnalogSensor exactly: reports the raw ADC count only. It does
 // not, and must not, convert to ppm: the sensor is uncalibrated and its
 // heater cycle is not controlled. Readings at either ADC rail (0 or 4095) are

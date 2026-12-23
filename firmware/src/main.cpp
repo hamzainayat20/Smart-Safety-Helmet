@@ -27,7 +27,25 @@
 #define SMART_SAFETY_PROVISIONER_BUILD 0
 #endif
 
-#if !SMART_SAFETY_PROVISIONER_BUILD
+#ifndef SMART_SAFETY_GAS_CALIBRATION_BUILD
+#define SMART_SAFETY_GAS_CALIBRATION_BUILD 0
+#endif
+
+#ifndef SMART_SAFETY_GPS_DIAGNOSTIC_BUILD
+#define SMART_SAFETY_GPS_DIAGNOSTIC_BUILD 0
+#endif
+
+#ifndef SMART_SAFETY_LORA_RECEIVER_BUILD
+#define SMART_SAFETY_LORA_RECEIVER_BUILD 0
+#endif
+
+#ifndef SMART_SAFETY_LORA_SENDER_BUILD
+#define SMART_SAFETY_LORA_SENDER_BUILD 0
+#endif
+
+#if !SMART_SAFETY_PROVISIONER_BUILD && !SMART_SAFETY_GAS_CALIBRATION_BUILD && \
+    !SMART_SAFETY_GPS_DIAGNOSTIC_BUILD && \
+    !SMART_SAFETY_LORA_RECEIVER_BUILD && !SMART_SAFETY_LORA_SENDER_BUILD
 
 namespace {
 
@@ -192,7 +210,7 @@ void reportTransitions(const MotionView& view) {
   if (mq7Sensor.lastReadAtRail() && !reportedMq7Rail) {
     Serial.println("WARNING: MQ-7 ADC reading is at a rail (0 or 4095). "
                    "Reported as mq7ReadFailed. If 4095, disconnect the MQ-7 "
-                   "AO wire and verify the 10k/20k divider with a multimeter: "
+                   "AO wire and verify the 10k/18k divider with a multimeter: "
                    "GPIO34 must never exceed 3.3 V.");
   }
   reportedMq7Rail = mq7Sensor.lastReadAtRail();
@@ -200,7 +218,7 @@ void reportTransitions(const MotionView& view) {
   if (mq135Sensor.lastReadAtRail() && !reportedMq135Rail) {
     Serial.println("WARNING: MQ-135 ADC reading is at a rail (0 or 4095). "
                    "Reported as mq135ReadFailed. If 4095, disconnect the "
-                   "MQ-135 AO wire and verify the 10k/20k divider with a "
+                   "MQ-135 AO wire and verify the 10k/18k divider with a "
                    "multimeter: GPIO35 must never exceed 3.3 V.");
   }
   reportedMq135Rail = mq135Sensor.lastReadAtRail();
@@ -376,4 +394,4 @@ void loop() {
   pendingTelemetry = false;
 }
 
-#endif  // !SMART_SAFETY_PROVISIONER_BUILD
+#endif  // normal helmet firmware build

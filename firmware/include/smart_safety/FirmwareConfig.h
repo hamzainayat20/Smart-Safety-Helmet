@@ -10,7 +10,7 @@ inline constexpr int kI2cSdaPin = 21;
 inline constexpr int kI2cSclPin = 22;
 inline constexpr std::uint8_t kMpuAddress = 0x68;
 
-// MQ-7 analog output (AO) via a 10 k (top) / 20 k (bottom) divider into
+// MQ-7 analog output (AO) via a 10 k (top) / 18 k (bottom) divider into
 // GPIO34 (ADC1, input-only, usable while Wi-Fi is active). Raw ADC only.
 // MQ-7 digital output (DO) stays disconnected; GPIO 27 is not used.
 // GPS, battery, buzzer and LED pins are not defined: that hardware is absent.
@@ -20,13 +20,19 @@ inline constexpr bool kMq7DigitalEnabled = false;
 inline constexpr std::uint32_t kMq7IntervalMs = 1000;
 inline constexpr std::uint8_t kMq7Oversample = 8;
 
-// MQ-135 analog output (AO) via its own 10 k (top) / 20 k (bottom) divider
+// MQ-135 analog output (AO) via its own 10 k (top) / 18 k (bottom) divider
 // into GPIO35 (ADC1, input-only, usable while Wi-Fi is active). Raw ADC only;
 // it reuses the MQ-7 interval (kMq7IntervalMs) and oversampling
 // (kMq7Oversample). MQ-135 DO stays disconnected. Set kMq135AnalogEnabled to
 // false while no MQ-135 is wired: a floating GPIO35 reads noise, not a rail.
 inline constexpr int kMq135AnalogPin = 35;
 inline constexpr bool kMq135AnalogEnabled = true;
+// Fixed per-module references are deliberately disabled until the calibration
+// utility has produced values from correctly powered and aged hardware.
+// MQ-135: paste the ten-minute clean-air average Rs/RL here.
+// MQ-7: only paste Rs/RL measured at 100 ppm CO during the datasheet phase.
+inline constexpr double kMq135CleanAirR0OverRl = 0.0;
+inline constexpr double kMq7Reference100PpmR0OverRl = 0.0;
 // MQ heaters need time after power-on before raw readings settle. Telemetry
 // reports mq7WarmUp / mq135WarmUp = true until this much time since boot,
 // then false so the backend gas model is allowed to run.

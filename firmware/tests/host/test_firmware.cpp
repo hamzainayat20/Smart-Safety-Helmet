@@ -7,6 +7,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,7 @@
 #include "smart_safety/EventIdGenerator.h"
 #include "smart_safety/FallDetectionEngine.h"
 #include "smart_safety/FallFeatures.h"
+#include "smart_safety/GasCalibration.h"
 #include "smart_safety/FirmwareConfig.h"
 #include "smart_safety/MQ135AnalogSensor.h"
 #include "smart_safety/MQ7AnalogSensor.h"
@@ -623,7 +625,45 @@ void testPipelineSaturationCounted() {
           "saturated window was evaluated or not reported");
 }
 
-// ---------------------------------------------------------------- DHT / MQ-7
+// ---------------------------------------------------------------- gas calibration / DHT / MQ
+
+void testGasCalibrationMath() {
+  const auto& config = kGasElectricalConfig;
+  require(config.dividerTopOhms == 10000.0 &&
+              config.dividerBottomOhms == 18000.0 &&
+              config.circuitVoltage == 5.0,
+          "gas calibration wiring does not match the planned divider");
+
+  const double moduleFromAdc = moduleVoltageFromAdcVoltage(1.8);
+  require(near(moduleFromAdc, 2.8),
+          "10k/18k divider voltage was not restored correctly");
+  const double rsOverRl = sensorResistanceOverLoad(moduleFromAdc);
+  require(near(rsOverRl, 2.2 / 2.8),
+          "datasheet Rs/RL relationship is wrong");
+  require(near(sensorResistanceRatio(rsOverRl, rsOverRl * 2.0), 0.5),
+          "Rs/R0 normalization is wrong");
+
+  const double moduleFromRaw = moduleVoltageFromRaw(2048);
+  require(near(moduleFromRaw,
+               (2048.0 / 4095.0 * 3.3) * (28000.0 / 18000.0)),
+          "raw ADC conversion does not include the divider");
+  require(std::isnan(moduleVoltageFromRaw(0)) &&
+              std::isnan(moduleVoltageFromRaw(4095)) &&
+              std::isnan(sensorResistanceOverLoad(0.0)) &&
+              std::isnan(sensorResistanceOverLoad(5.0)) &&
+              std::isnan(sensorResistanceRatio(1.0, 0.0)),
+          "invalid calibration inputs produced a number");
+
+  CalibrationAverage average;
+  average.add(1.0);
+  average.add(std::numeric_limits<double>::quiet_NaN());
+  average.add(3.0);
+  require(average.samples() == 2 && near(average.mean(), 2.0),
+          "calibration average retained invalid values");
+  average.reset();
+  require(!average.hasSamples() && std::isnan(average.mean()),
+          "calibration average did not reset");
+}
 
 void testDhtValidAndMissing() {
   FakeDhtReader reader;
@@ -1059,6 +1099,8 @@ void testUnavailableHardwareStaysUnavailable() {
           "absent hardware reported availability");
   require(config::kMq7AnalogPin == 34 && !config::kMq7DigitalEnabled &&
               config::kMq135AnalogPin == 35 && config::kMq135AnalogEnabled &&
+              config::kMq135CleanAirR0OverRl == 0.0 &&
+              config::kMq7Reference100PpmR0OverRl == 0.0 &&
               config::kI2cSdaPin == 21 && config::kI2cSclPin == 22 &&
               config::kMpuAddress == 0x68 && config::kMpuIntervalMs == 20 &&
               kFallSamplePeriodMs == 20 &&
@@ -1092,6 +1134,7 @@ int main(int argc, char** argv) {
       {"stall restarts honestly", testStallRestartsHonestly},
       {"pipeline tolerates jitter", testPipelineToleratesJitter},
       {"DHT22 not installed is never polled", testDhtNotInstalledIsNeverPolled},
+      {"gas calibration electrical math", testGasCalibrationMath},
       {"DHT22 failure back-off", testDhtFailureBackoff},
       {"ring order oldest-first", testRingOrderIsOldestFirst},
       {"saturated window unavailable", testSaturatedWindowUnavailable},

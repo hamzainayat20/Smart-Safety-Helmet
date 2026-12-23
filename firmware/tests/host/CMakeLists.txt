@@ -10,6 +10,7 @@ add_executable(
   test_firmware.cpp
   ../../src/DHT22Sensor.cpp
   ../../src/FallFeatures.cpp
+  ../../src/GasCalibration.cpp
   ../../src/MotionPipeline.cpp
   ../../src/MpuSensor.cpp
   ../../src/MQ7AnalogSensor.cpp
@@ -33,3 +34,64 @@ endif()
 
 enable_testing()
 add_test(NAME firmware_host_tests COMMAND firmware_host_tests)
+
+add_executable(
+  lora_telemetry_packet_tests
+  test_lora_telemetry_packet.cpp
+  ../../src/LoRaTelemetryPacket.cpp
+)
+target_include_directories(lora_telemetry_packet_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_telemetry_packet_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_telemetry_packet_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_telemetry_packet_tests COMMAND lora_telemetry_packet_tests)
+
+add_executable(
+  lora_ack_packet_tests
+  test_lora_ack_packet.cpp
+  ../../src/LoRaAckPacket.cpp
+  ../../src/LoRaTelemetryPacket.cpp
+)
+target_include_directories(lora_ack_packet_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_ack_packet_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_ack_packet_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_ack_packet_tests COMMAND lora_ack_packet_tests)
+
+add_executable(
+  lora_duplicate_filter_tests
+  test_lora_duplicate_filter.cpp
+  ../../src/LoRaDuplicateFilter.cpp
+)
+target_include_directories(lora_duplicate_filter_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_duplicate_filter_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_duplicate_filter_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_duplicate_filter_tests COMMAND lora_duplicate_filter_tests)
+
+add_executable(
+  lora_offline_queue_tests
+  test_lora_offline_queue.cpp
+  ../../src/LoRaOfflineQueue.cpp
+)
+target_include_directories(lora_offline_queue_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_offline_queue_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_offline_queue_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_offline_queue_tests COMMAND lora_offline_queue_tests)
