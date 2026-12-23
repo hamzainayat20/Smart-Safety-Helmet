@@ -182,3 +182,85 @@ test('missing gas inputs require independent sensor faults', () => {
     sensorFaults: [...noMq135.sensorFaults, 'mq135ReadFailed'],
   }));
 });
+
+function loraPayload(overrides = {}) {
+  const result = payload({ transport: 'lora', ...overrides });
+  for (const axis of ['accelXG', 'accelYG', 'accelZG', 'gyroXDegreesPerSecond',
+    'gyroYDegreesPerSecond', 'gyroZDegreesPerSecond']) delete result[axis];
+  return result;
+}
+
+test('a LoRa reading keeps its fall window without inventing motion or an MPU fault', () => {
+  const result = validateCanonicalTelemetry(loraPayload());
+  assert.equal(result.transport, 'lora');
+  assert.deepEqual(result.fallFeatures, fallFeatures);
+  assert.equal(result.sensorFaults.includes('mpuReadFailed'), false);
+  assert.equal(Object.hasOwn(result, 'accelXG'), false);
+});
+
+test('missing motion still requires the MPU fault on every other transport', () => {
+  for (const transport of [undefined, 'wifi']) {
+    const reading = loraPayload();
+    delete reading.transport;
+    if (transport) reading.transport = transport;
+    contractError(
+      () => validateCanonicalTelemetry(reading),
+      TELEMETRY_ERROR_CODES.missingSensorFault,
+      'sensorFaults',
+    );
+  }
+  contractError(
+    () => validateCanonicalTelemetry(payload({ transport: 'carrier-pigeon' })),
+    TELEMETRY_ERROR_CODES.invalidValue,
+    'transport',
+  );
+});
+
+test('a LoRa reading without a fall window still requires its fault', () => {
+  const reading = loraPayload();
+  for (const field of ['fallFeatures', 'samplingRateHz', 'windowSamples',
+    'windowEndTimestamp']) delete reading[field];
+  contractError(
+    () => validateCanonicalTelemetry(reading),
+    TELEMETRY_ERROR_CODES.missingSensorFault,
+    'sensorFaults',
+  );
+});
+
+test('a real GPS position is accepted only in its honest form', () => {
+  const location = {
+    latitude: 31.5204, longitude: 74.3587, capturedAt: 1_799_999_997_000, isLastKnown: true,
+  };
+  const located = (value, sensorFaults = ['batteryUnavailable']) =>
+    () => validateCanonicalTelemetry(payload({ location: value, sensorFaults }));
+  assert.deepEqual(located(location)().location, location);
+  contractError(
+    located(location, ['batteryUnavailable', 'gpsUnavailable']),
+    TELEMETRY_ERROR_CODES.invalidValue,
+    'sensorFaults',
+  );
+  contractError(
+    located(null), TELEMETRY_ERROR_CODES.missingSensorFault, 'sensorFaults',
+  );
+  contractError(
+    located({ ...location, latitude: 0, longitude: 0 }),
+    TELEMETRY_ERROR_CODES.invalidValue,
+    'location',
+  );
+  assert.throws(located({ ...location, latitude: 91 }), TelemetryContractError);
+  contractError(
+    located({ ...location, capturedAt: 1_800_000_000_001 }),
+    TELEMETRY_ERROR_CODES.invalidValue,
+    'location.capturedAt',
+  );
+  contractError(
+    located({ ...location, isLastKnown: false }),
+    TELEMETRY_ERROR_CODES.invalidValue,
+    'location.isLastKnown',
+  );
+  contractError(
+    located({ ...location, hdop: 1 }),
+    TELEMETRY_ERROR_CODES.unknownField,
+    'location.hdop',
+  );
+});

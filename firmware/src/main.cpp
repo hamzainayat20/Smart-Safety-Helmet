@@ -503,6 +503,14 @@ void loop() {
   }
 #endif
 
+#if SMART_SAFETY_ENABLE_LORA_FALLBACK
+  const auto position = readGps();
+  if (position.hasFix && timeSynchronized && utcNowMs > position.fixAgeMs) {
+    snapshot.location = GpsPosition{position.latitude, position.longitude,
+                                    utcNowMs - position.fixAgeMs};
+  }
+#endif
+
   const auto eventId = eventIds->next();
   const TelemetryMetadata metadata{
       eventId, helmetId,

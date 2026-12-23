@@ -13,7 +13,8 @@ constexpr std::uint16_t kKnownFlags =
     kLoRaTimeValid | kLoRaGpsValid | kLoRaTemperatureValid |
     kLoRaHumidityValid | kLoRaMq7RawValid | kLoRaMq135RawValid |
     kLoRaMq7CalibratedValueValid | kLoRaMq135CalibratedValueValid |
-    kLoRaFallFeaturesValid | kLoRaBatteryValid | kLoRaRetransmission;
+    kLoRaFallFeaturesValid | kLoRaBatteryValid | kLoRaRetransmission |
+    kLoRaGasWarmingUp;
 
 void putU16(LoRaTelemetryBytes& out, std::size_t offset,
             std::uint16_t value) {

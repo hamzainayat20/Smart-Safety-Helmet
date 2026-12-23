@@ -20,6 +20,8 @@ class SecureIngestionClient {
   bool begin();
   bool enqueue(std::string eventId, std::string canonicalJson);
   bool configured() const;
+  // True when nothing is waiting to be uploaded.
+  bool idle() const;
   bool timeSynchronized() const;
   // True while Wi-Fi is connected and the last upload reached the server. Any
   // HTTP answer (even an error) or a slow server counts as reached, because

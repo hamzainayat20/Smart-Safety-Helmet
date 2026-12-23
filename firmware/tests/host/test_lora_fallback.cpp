@@ -45,7 +45,7 @@ void testSelector() {
 void testBuilder() {
   // Nothing measured: nothing claimed.
   const auto empty = buildLoRaTelemetryPacket({}, {}, {12345, std::nullopt});
-  require(empty.flags == 0, "absent data was marked valid");
+  require(empty.flags == kLoRaGasWarmingUp, "absent data was marked valid");
   require(empty.deviceTimestampSeconds == 12, "uptime seconds");
   require(empty.latitudeE7 == kLoRaMissingSigned32, "invented latitude");
   require(hasFault(empty, SensorFault::kMpuReadFailed) &&
@@ -57,6 +57,7 @@ void testBuilder() {
           "absent sensors were not reported");
 
   SensorSnapshot snapshot;
+  snapshot.gasWarmingUp = false;
   snapshot.temperatureC = 22.6;
   snapshot.humidityPct = 63.5;
   snapshot.mq7Raw = 1604;

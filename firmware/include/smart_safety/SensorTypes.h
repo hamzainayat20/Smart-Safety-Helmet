@@ -120,6 +120,13 @@ struct FallWindowEvidence {
   std::optional<std::uint64_t> windowEndTimestampMs;
 };
 
+// A real GPS position and the UTC time it was measured.
+struct GpsPosition {
+  double latitude{0};
+  double longitude{0};
+  std::uint64_t capturedAtMs{0};
+};
+
 // Everything here is either a real measurement or absent. There are no
 // placeholder values: a missing measurement is represented only by absence,
 // and its fault is derived from that absence by deriveSensorFaults().
@@ -133,6 +140,12 @@ struct SensorSnapshot {
   bool gasWarmingUp{true};             // MQ heaters still warming after boot
   std::optional<FallWindowEvidence> fallWindow;
   FallStatus fallStatus{FallStatus::kNotEvaluated};  // local diagnostic only
+  std::optional<GpsPosition> location;
+  // Set by Board B for readings relayed over LoRa. Their packet has no room
+  // for the instantaneous motion axes, so absent motion is not an MPU fault
+  // unless the helmet itself reported one.
+  bool viaLoRa{false};
+  bool mpuFailedOnHelmet{false};
 };
 
 // Deterministic, sorted, duplicate-free fault names for a snapshot.
@@ -146,11 +159,16 @@ inline std::vector<std::string> deriveSensorFaults(
       // monitored. mq135ReadFailed is derived below from an absent reading.
       SensorFault::kMq135Uncalibrated,
       SensorFault::kMq135HeaterStateUnknown,
-      // GPS and battery monitoring hardware are absent.
-      SensorFault::kGpsUnavailable,
+      // Battery monitoring hardware is absent.
       SensorFault::kBatteryUnavailable,
   };
-  if (!snapshot.motion.has_value()) faults.push_back(SensorFault::kMpuReadFailed);
+  if (!snapshot.location.has_value()) {
+    faults.push_back(SensorFault::kGpsUnavailable);
+  }
+  if (snapshot.viaLoRa ? snapshot.mpuFailedOnHelmet
+                       : !snapshot.motion.has_value()) {
+    faults.push_back(SensorFault::kMpuReadFailed);
+  }
   if (!snapshot.temperatureC.has_value() || !snapshot.humidityPct.has_value()) {
     faults.push_back(SensorFault::kDhtReadFailed);
   }

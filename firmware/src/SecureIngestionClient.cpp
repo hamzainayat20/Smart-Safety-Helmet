@@ -293,6 +293,15 @@ bool SecureIngestionClient::configured() const { return impl_->ready; }
 bool SecureIngestionClient::timeSynchronized() const {
   return impl_->utcNowMs() != 0;
 }
+bool SecureIngestionClient::idle() const {
+  if (!impl_->ready ||
+      xSemaphoreTake(impl_->mutex, pdMS_TO_TICKS(20)) != pdTRUE) {
+    return false;
+  }
+  const bool empty = impl_->buffer.size() == 0;
+  xSemaphoreGive(impl_->mutex);
+  return empty;
+}
 bool SecureIngestionClient::networkUp() const {
   return WiFi.status() == WL_CONNECTED && impl_->serverReachable.load();
 }

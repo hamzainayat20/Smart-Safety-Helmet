@@ -34,6 +34,7 @@ enum LoRaTelemetryFlag : std::uint16_t {
   kLoRaFallFeaturesValid = 1u << 8,
   kLoRaBatteryValid = 1u << 9,
   kLoRaRetransmission = 1u << 10,
+  kLoRaGasWarmingUp = 1u << 11,  // MQ heaters still settling after boot
 };
 
 enum class LoRaPacketReason : std::uint8_t {

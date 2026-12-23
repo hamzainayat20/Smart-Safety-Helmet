@@ -111,3 +111,22 @@ else()
   )
 endif()
 add_test(NAME lora_fallback_tests COMMAND lora_fallback_tests)
+
+add_executable(
+  lora_gateway_tests
+  test_lora_gateway.cpp
+  ../../src/FallDetectionEngine.cpp
+  ../../src/LoRaCloudConverter.cpp
+  ../../src/LoRaGatewayQueue.cpp
+  ../../src/LoRaPacketBuilder.cpp
+  ../../src/TelemetryBuilder.cpp
+)
+target_include_directories(lora_gateway_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(lora_gateway_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    lora_gateway_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME lora_gateway_tests COMMAND lora_gateway_tests)

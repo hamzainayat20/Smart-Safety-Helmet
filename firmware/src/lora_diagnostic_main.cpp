@@ -4,6 +4,11 @@
 #define SMART_SAFETY_LORA_RECEIVER_BUILD 0
 #endif
 
+// Adds cloud forwarding to the Board B receiver.
+#ifndef SMART_SAFETY_LORA_GATEWAY_BUILD
+#define SMART_SAFETY_LORA_GATEWAY_BUILD 0
+#endif
+
 #ifndef SMART_SAFETY_LORA_SENDER_BUILD
 #define SMART_SAFETY_LORA_SENDER_BUILD 0
 #endif
@@ -22,6 +27,10 @@
 #include "smart_safety/LoRaOfflineQueue.h"
 #include "smart_safety/LoRaRadioConfig.h"
 #include "smart_safety/LoRaTelemetryPacket.h"
+
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+#include "smart_safety/LoRaGateway.h"
+#endif
 
 #if SMART_SAFETY_LORA_SENDER_BUILD
 #include <DHT.h>
@@ -209,6 +218,7 @@ LoRaTelemetryPacket makeLivePacket(std::uint32_t sequence,
 
   SensorSnapshot snapshot = sensors.snapshot();
   snapshot.gasWarmingUp = nowMs < config::kGasWarmUpMs;
+  if (snapshot.gasWarmingUp) packet.flags |= kLoRaGasWarmingUp;
 
   std::optional<WindowCandidate> candidate;
   std::optional<MotionSample> latestMotion;
@@ -488,6 +498,9 @@ void pollDelivery() {
 constexpr int kWithholdAckButtonPin = 0;
 
 smart_safety::LoRaDuplicateFilter duplicateFilter;
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+smart_safety::LoRaGateway gateway;
+#endif
 std::uint32_t processedPackets = 0;
 std::uint32_t duplicatePackets = 0;
 std::uint32_t recoveredByRetry = 0;
@@ -615,6 +628,9 @@ void printDecodedPacket(const smart_safety::LoRaTelemetryPacket& packet,
   } else {
     Serial.println("  fallFeatures=no-complete-2-second-window-yet");
   }
+  if ((packet.flags & kLoRaGasWarmingUp) != 0) {
+    Serial.println("  gas=warming-up (raw values not settled yet)");
+  }
   Serial.println(
       "  CRC=valid authentication=NOT VERIFIED (diagnostic stage)");
 }
@@ -652,6 +668,9 @@ void setup() {
 
 #if SMART_SAFETY_LORA_RECEIVER_BUILD
   pinMode(kWithholdAckButtonPin, INPUT_PULLUP);
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+  gateway.begin();
+#endif
   LoRa.receive();
   Serial.println(
       "[LORA READY] Board B is listening continuously for 80-byte binary "
@@ -672,6 +691,9 @@ void loop() {
   }
 
 #if SMART_SAFETY_LORA_RECEIVER_BUILD
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+  gateway.service();
+#endif
   const int packetSize = receivedPacketSize();
   if (packetSize <= 0) {
     if (millis() - lastHeardMs >= kSilenceReportMs) {
@@ -719,6 +741,17 @@ void loop() {
   // printing so the ACK arrives well inside Board A's timeout.
   const int rssi = LoRa.packetRssi();
   const float snr = LoRa.packetSnr();
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+  // An ACK tells the helmet to forget the packet, so it is given only when
+  // Board B can keep it. Otherwise the helmet stores it and tries again.
+  if (!gateway.canAccept(*decoded)) {
+    LoRa.receive();
+    Serial.printf("[CLOUD NOT READY] sequence=%lu not acknowledged; the helmet "
+                  "keeps it (no clock yet, or Board B is full)\n",
+                  static_cast<unsigned long>(decoded->sequence));
+    return;
+  }
+#endif
   const bool withholdAck = digitalRead(kWithholdAckButtonPin) == LOW;
   const bool ackSent = !withholdAck && sendAck(*decoded);
   LoRa.receive();  // listen again before the slow Serial printing
@@ -743,6 +776,9 @@ void loop() {
   }
 
   ++processedPackets;
+#if SMART_SAFETY_LORA_GATEWAY_BUILD
+  gateway.add(*decoded);
+#endif
   if (novelty == smart_safety::LoRaPacketNovelty::kNewSession) {
     Serial.printf("[LORA SESSION] helmet=%u new session=%08lX\n",
                   static_cast<unsigned>(decoded->helmetNumber),

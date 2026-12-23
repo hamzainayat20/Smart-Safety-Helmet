@@ -95,6 +95,7 @@ const optionalMeasurementFields = Object.freeze([
   'samplingRateHz',
   'windowSamples',
   'windowEndTimestamp',
+  'transport',
 ]);
 
 const backendOwnedFields = Object.freeze([
@@ -358,7 +359,8 @@ function validateUnavailableFields(payload) {
     }
   }
 
-  if (Object.hasOwn(payload, 'location') && payload.location !== null) {
+  if (payload.schemaVersion === TELEMETRY_SCHEMA_VERSION &&
+      Object.hasOwn(payload, 'location') && payload.location !== null) {
     if (
       isRecord(payload.location) &&
       payload.location.latitude === 0 &&
@@ -378,11 +380,63 @@ function validateUnavailableFields(payload) {
   }
 }
 
+const locationFields = Object.freeze([
+  'latitude', 'longitude', 'capturedAt', 'isLastKnown',
+]);
+
+// A real GPS position with the time it was measured. The helmet does not send
+// HDOP, so it is always stated as a last-known position, never as a live
+// quality-checked fix.
+function validateLocation(value, deviceTimestamp) {
+  if (!isRecord(value)) {
+    fail(TELEMETRY_ERROR_CODES.invalidType, 'location must be an object.', 'location');
+  }
+  for (const key of Object.keys(value)) {
+    if (!locationFields.includes(key)) {
+      fail(
+        TELEMETRY_ERROR_CODES.unknownField,
+        'location contains an unknown field.',
+        `location.${key}`,
+      );
+    }
+  }
+  const latitude = requireFiniteNumber(value.latitude, 'location.latitude', { min: -90, max: 90 });
+  const longitude = requireFiniteNumber(
+    value.longitude,
+    'location.longitude',
+    { min: -180, max: 180 },
+  );
+  if (latitude === 0 && longitude === 0) {
+    fail(
+      TELEMETRY_ERROR_CODES.invalidValue,
+      'The invalid GPS sentinel is not allowed.',
+      'location',
+    );
+  }
+  if (!Number.isSafeInteger(value.capturedAt) || value.capturedAt < 0 ||
+      value.capturedAt > deviceTimestamp) {
+    fail(
+      TELEMETRY_ERROR_CODES.invalidValue,
+      'location.capturedAt must be an epoch millisecond at or before deviceTimestamp.',
+      'location.capturedAt',
+    );
+  }
+  if (value.isLastKnown !== true) {
+    fail(
+      TELEMETRY_ERROR_CODES.invalidValue,
+      'location.isLastKnown must be true.',
+      'location.isLastKnown',
+    );
+  }
+  return { latitude, longitude, capturedAt: value.capturedAt, isLastKnown: true };
+}
+
 function validateSchemaSpecificFields(payload) {
   const v1Only = ['gasWarmUp', 'fallStatus', 'gasRaw', 'gasAdcVoltage',
     'gasSensorVoltage', 'gasDigitalThreshold'];
   const v2Only = ['mq7Raw', 'mq135Raw', 'mq7WarmUp', 'mq135WarmUp',
-    'fallFeatures', 'samplingRateHz', 'windowSamples', 'windowEndTimestamp'];
+    'fallFeatures', 'samplingRateHz', 'windowSamples', 'windowEndTimestamp',
+    'transport'];
   const disallowed = payload.schemaVersion === TELEMETRY_SCHEMA_VERSION
     ? v2Only
     : v1Only;
@@ -495,6 +549,8 @@ export function validateCanonicalTelemetry(payload, { rawPayload } = {}) {
     );
   }
 
+  const isV2 = input.schemaVersion === TELEMETRY_SCHEMA_VERSION_V2;
+  const hasLocation = isV2 && Object.hasOwn(input, 'location') && input.location !== null;
   const output = {
     schemaVersion: input.schemaVersion,
     eventId: requireSafeId(input.eventId, 'eventId'),
@@ -505,9 +561,27 @@ export function validateCanonicalTelemetry(payload, { rawPayload } = {}) {
       input.sensorFaults,
       input.schemaVersion === TELEMETRY_SCHEMA_VERSION
         ? requiredContractFaults
-        : ['gpsUnavailable', 'batteryUnavailable'],
+        : [...(hasLocation ? [] : ['gpsUnavailable']), 'batteryUnavailable'],
     ),
   };
+  if (hasLocation) {
+    if (output.sensorFaults.includes('gpsUnavailable')) {
+      fail(
+        TELEMETRY_ERROR_CODES.invalidValue,
+        'A location cannot be combined with the gpsUnavailable fault.',
+        'sensorFaults',
+      );
+    }
+    output.location = validateLocation(input.location, input.deviceTimestamp);
+  }
+  // 'lora' marks a reading relayed by the site gateway. Its 80-byte packet has
+  // no room for the six instantaneous motion axes.
+  if (Object.hasOwn(input, 'transport') && input.transport !== null) {
+    if (input.transport !== 'wifi' && input.transport !== 'lora') {
+      fail(TELEMETRY_ERROR_CODES.invalidValue, 'transport is unsupported.', 'transport');
+    }
+    output.transport = input.transport;
+  }
 
   if (input.schemaVersion === TELEMETRY_SCHEMA_VERSION) {
     output.gasWarmUp = true;
@@ -604,18 +678,23 @@ export function validateCanonicalTelemetry(payload, { rawPayload } = {}) {
   }
 
   requireGroupFault(output, ['temperatureC', 'humidityPct'], 'dhtReadFailed');
-  requireGroupFault(
-    output,
-    [
-      'accelXG',
-      'accelYG',
-      'accelZG',
-      'gyroXDegreesPerSecond',
-      'gyroYDegreesPerSecond',
-      'gyroZDegreesPerSecond',
-    ],
-    'mpuReadFailed',
-  );
+  // Over LoRa, absent axes say nothing about the MPU. The gateway still sends
+  // mpuReadFailed when the helmet itself reported it, and a missing fall window
+  // always needs its own fault (checked above).
+  if (output.transport !== 'lora') {
+    requireGroupFault(
+      output,
+      [
+        'accelXG',
+        'accelYG',
+        'accelZG',
+        'gyroXDegreesPerSecond',
+        'gyroYDegreesPerSecond',
+        'gyroZDegreesPerSecond',
+      ],
+      'mpuReadFailed',
+    );
+  }
   if (input.schemaVersion === TELEMETRY_SCHEMA_VERSION &&
     ![
       'gasRaw',

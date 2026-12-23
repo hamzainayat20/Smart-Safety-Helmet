@@ -79,6 +79,7 @@ LoRaTelemetryPacket buildLoRaTelemetryPacket(const SensorSnapshot& snapshot,
   } else {
     packet.deviceTimestampSeconds = time.uptimeMs / 1000u;
   }
+  if (snapshot.gasWarmingUp) packet.flags |= kLoRaGasWarmingUp;
   packet.localFallStatus = static_cast<std::uint8_t>(snapshot.fallStatus);
 
   if (snapshot.temperatureC.has_value()) {

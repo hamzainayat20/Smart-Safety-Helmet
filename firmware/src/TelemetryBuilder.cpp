@@ -158,6 +158,15 @@ SensorSnapshot TelemetryBuilder::sanitizeForIngestion(
       (*clean.mq135Raw < 0 || *clean.mq135Raw > 4095)) {
     clean.mq135Raw.reset();
   }
+  if (clean.location.has_value()) {
+    const auto& p = *clean.location;
+    if (!std::isfinite(p.latitude) || !std::isfinite(p.longitude) ||
+        std::fabs(p.latitude) > 90.0 || std::fabs(p.longitude) > 180.0 ||
+        (p.latitude == 0.0 && p.longitude == 0.0) ||
+        p.capturedAtMs > deviceTimestampMs) {
+      clean.location.reset();
+    }
+  }
   if (clean.fallWindow.has_value()) {
     const auto& window = *clean.fallWindow;
     if (!window.windowEndTimestampMs.has_value() ||
@@ -265,6 +274,15 @@ IngestionBuild TelemetryBuilder::buildIngestion(
            << ",\"windowEndTimestamp\":"
            << *clean.fallWindow->windowEndTimestampMs;
   }
+  if (clean.location.has_value()) {
+    // No HDOP is available, so this is always stated as last-known.
+    output << ",\"location\":{\"latitude\":"
+           << numberJson(clean.location->latitude)
+           << ",\"longitude\":" << numberJson(clean.location->longitude)
+           << ",\"capturedAt\":" << clean.location->capturedAtMs
+           << ",\"isLastKnown\":true}";
+  }
+  if (clean.viaLoRa) output << ",\"transport\":\"lora\"";
   appendFaults(output, clean);
   output << '}';
   return {output.str(), IngestionBlock::kNone};
