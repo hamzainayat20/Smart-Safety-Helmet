@@ -624,7 +624,8 @@ void printDecodedPacket(const smart_safety::LoRaTelemetryPacket& packet,
                   static_cast<unsigned>(packet.gpsSatellites),
                   static_cast<unsigned>(packet.gpsFixAgeSeconds));
   } else {
-    Serial.printf("  GPS=no-fix satellites=%u\n",
+    Serial.printf("  GPS=no-fix (helmet is searching for GPS) "
+                  "satellites=%u\n",
                   static_cast<unsigned>(packet.gpsSatellites));
   }
 

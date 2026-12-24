@@ -163,3 +163,18 @@ else()
   )
 endif()
 add_test(NAME software_i2c_tests COMMAND software_i2c_tests)
+
+add_executable(
+  gps_status_tests
+  test_gps_status.cpp
+  ../../src/LoRaPacketBuilder.cpp
+)
+target_include_directories(gps_status_tests PRIVATE ../../include)
+if(MSVC)
+  target_compile_options(gps_status_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(
+    gps_status_tests PRIVATE -Wall -Wextra -Wpedantic -Werror
+  )
+endif()
+add_test(NAME gps_status_tests COMMAND gps_status_tests)

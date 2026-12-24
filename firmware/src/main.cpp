@@ -28,6 +28,7 @@
 
 #include <vector>
 
+#include "smart_safety/GpsStatus.h"
 #include "smart_safety/LoRaHelmetLink.h"
 #include "smart_safety/LoRaPacketBuilder.h"
 #include "smart_safety/TransportSelector.h"
@@ -242,6 +243,8 @@ void reportTransitions(const MotionView& view) {
 
 HardwareSerial gpsSerial(2);
 TinyGPSPlus gps;
+GpsStatusMonitor gpsStatus;
+std::uint32_t lastGpsStatusMs = 0;
 LoRaHelmetLink loraLink;
 TransportSelector transport(config::kLoRaFailoverAfterMs,
                             config::kLoRaRecoverAfterMs);
@@ -255,20 +258,44 @@ std::vector<LoRaTelemetryPacket> outageReadings;
 constexpr std::size_t kMaxOutageReadings = 8;
 
 LoRaGpsReading readGps() {
-  LoRaGpsReading reading;
-  if (gps.satellites.isValid() &&
-      gps.satellites.age() <= config::kGpsMaximumAgeMs) {
-    reading.satellites = static_cast<std::uint8_t>(
-        std::min<std::uint32_t>(gps.satellites.value(), 255));
+  return readGpsPosition(gps, config::kGpsMaximumAgeMs);
+}
+
+// Reads whatever the module has sent and reports its state on a change and
+// every 30 s. Never waits, so nothing else is delayed.
+void serviceGps(std::uint32_t nowMs) {
+  while (gpsSerial.available() > 0) gps.encode(gpsSerial.read());
+  const auto reading = readGps();
+  const bool changed =
+      gpsStatus.update(gps.passedChecksum(), reading.hasFix, millis());
+  if (!changed &&
+      static_cast<std::uint32_t>(nowMs - lastGpsStatusMs) < 30000) {
+    return;
   }
-  if (gps.location.isValid() &&
-      gps.location.age() <= config::kGpsMaximumAgeMs) {
-    reading.hasFix = true;
-    reading.latitude = gps.location.lat();
-    reading.longitude = gps.location.lng();
-    reading.fixAgeMs = gps.location.age();
+  lastGpsStatusMs = nowMs;
+  const auto satellites = static_cast<unsigned>(reading.satellites);
+  switch (gpsStatus.state()) {
+    case GpsState::kFix:
+      Serial.printf("[GPS] Position lat=%.7f lon=%.7f satellites=%u "
+                    "ageMs=%lu\n",
+                    reading.latitude, reading.longitude, satellites,
+                    static_cast<unsigned long>(reading.fixAgeMs));
+      break;
+    case GpsState::kSearching:
+      Serial.printf("[GPS] Searching for GPS, satellites=%u (needs open sky)\n",
+                    satellites);
+      break;
+    case GpsState::kLost:
+      Serial.printf("[GPS] Position lost, last one is %lu s old and is not "
+                    "sent. Searching for GPS, satellites=%u\n",
+                    static_cast<unsigned long>(gps.location.age() / 1000),
+                    satellites);
+      break;
+    case GpsState::kNoData:
+      Serial.println("[GPS] No data from the GPS module. Check its power and "
+                     "GPS TX -> GPIO16.");
+      break;
   }
-  return reading;
 }
 
 LoRaTelemetryPacket makeLoRaPacket(const SensorSnapshot& snapshot,
@@ -282,6 +309,8 @@ void beginLoRaFallback() {
   gpsSerial.setRxBufferSize(1024);
   gpsSerial.begin(config::kGpsBaud, SERIAL_8N1, config::kGpsRxPin,
                   config::kGpsTxPin);
+  gpsStatus.begin(millis());
+  lastGpsStatusMs = millis() - 30000;  // report the state at once
   const auto helmetNumber = secureIngestion.configured()
                                 ? helmetNumberFromId(secureIngestion.helmetId())
                                 : std::nullopt;
@@ -309,7 +338,7 @@ void beginLoRaFallback() {
 // Runs the fallback. Returns true while LoRa is the live transport, in which
 // case the Wi-Fi telemetry path must not run.
 bool serviceLoRaFallback(const MotionView& view, std::uint32_t nowMs) {
-  while (gpsSerial.available() > 0) gps.encode(gpsSerial.read());
+  serviceGps(nowMs);
   if (!loraReady) return false;
 
   const bool networkUp = secureIngestion.networkUp();
